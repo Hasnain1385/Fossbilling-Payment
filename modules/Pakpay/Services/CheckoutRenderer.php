@@ -12,7 +12,8 @@ class CheckoutRenderer
     }
 
     /**
-     * Render minimal, self-contained checkout HTML (light/dark aware, zero external CDN dependencies).
+     * Render checkout HTML using FOSSBilling's native Bootstrap 5 / Tabler classes
+     * so it inherits the active theme and light/dark mode (data-bs-theme) automatically.
      *
      * @param array<string, mixed> $ctx
      */
@@ -63,636 +64,261 @@ class CheckoutRenderer
             }
         }
 
-        // Status pill
         if ($isPaid) {
-            $statusPill = '<span class="pp-pill pp-pill-green">Paid</span>';
+            $statusBadge = '<span class="badge bg-success-lt text-success">Paid</span>';
         } elseif ($isCanceled) {
-            $statusPill = '<span class="pp-pill pp-pill-muted">Canceled</span>';
+            $statusBadge = '<span class="badge bg-secondary-lt text-secondary">Canceled</span>';
         } elseif ($isPendingVerif) {
-            $statusPill = '<span class="pp-pill pp-pill-amber">Pending Verification</span>';
+            $statusBadge = '<span class="badge bg-warning-lt text-warning">Pending Verification</span>';
         } elseif ($rawPaid > 0.01) {
-            $statusPill = '<span class="pp-pill pp-pill-blue">Partially Paid</span>';
+            $statusBadge = '<span class="badge bg-info-lt text-info">Partially Paid</span>';
         } else {
-            $statusPill = '<span class="pp-pill pp-pill-muted">Pending Payment</span>';
+            $statusBadge = '<span class="badge bg-secondary-lt text-secondary">Pending Payment</span>';
         }
 
         ob_start();
         ?>
-<div class="pp-root" id="ppCheckoutRoot"
+<div class="mx-auto" style="max-width: 720px;" id="ppCheckoutRoot"
      data-status-url="<?= $statusUrl ?>"
      data-csrf="<?= $csrfToken ?>"
      data-pending="<?= $isPendingVerif ? '1' : '0' ?>">
     <style>
-        .pp-root {
-            --pp-bg: #ffffff;
-            --pp-surface: #f8fafc;
-            --pp-border: #e2e8f0;
-            --pp-text: #0f172a;
-            --pp-muted: #64748b;
-            --pp-accent: #10b981;
-            --pp-accent-dark: #059669;
-            --pp-amber: #d97706;
-            --pp-danger: #dc2626;
-            --pp-info: #0284c7;
-            --pp-input-bg: #ffffff;
-            --pp-input-border: #cbd5e1;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            color: var(--pp-text);
-            max-width: 680px;
-            margin: 0 auto;
-            font-size: 14px;
-            line-height: 1.5;
-        }
-        [data-bs-theme="dark"] .pp-root,
-        .dark .pp-root {
-            --pp-bg: #111827;
-            --pp-surface: #1f2937;
-            --pp-border: #374151;
-            --pp-text: #f3f4f6;
-            --pp-muted: #9ca3af;
-            --pp-input-bg: #0f172a;
-            --pp-input-border: #374151;
-        }
-        .pp-card {
-            background: var(--pp-bg);
-            border: 1px solid var(--pp-border);
-            border-radius: 12px;
-            padding: 18px 20px;
-            margin-bottom: 14px;
-        }
-        .pp-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            flex-wrap: wrap;
-            gap: 12px;
-        }
-        .pp-meta {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 12px;
-            font-weight: 600;
-            color: var(--pp-muted);
-            margin-bottom: 2px;
-        }
-        .pp-title {
-            font-size: 17px;
-            font-weight: 700;
-            color: var(--pp-text);
-            margin: 0;
-        }
-        .pp-amount-wrap { text-align: right; }
-        .pp-amount-label {
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: var(--pp-muted);
-            font-weight: 600;
-        }
-        .pp-amount {
-            font-size: 24px;
-            font-weight: 800;
-            color: var(--pp-text);
-            letter-spacing: -0.02em;
-        }
-        .pp-amount small {
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--pp-muted);
-            margin-right: 4px;
-        }
-        .pp-subline {
-            font-size: 11px;
-            color: var(--pp-muted);
-            margin-top: 2px;
-        }
-        .pp-pill {
-            display: inline-block;
-            font-size: 11px;
-            font-weight: 600;
-            padding: 2px 8px;
-            border-radius: 999px;
-        }
-        .pp-pill-green { background: rgba(16, 185, 129, 0.14); color: #059669; }
-        .pp-pill-amber { background: rgba(245, 158, 11, 0.15); color: #b45309; }
-        .pp-pill-blue { background: rgba(59, 130, 246, 0.14); color: #2563eb; }
-        .pp-pill-red { background: rgba(239, 68, 68, 0.14); color: #dc2626; }
-        .pp-pill-muted { background: var(--pp-surface); color: var(--pp-muted); border: 1px solid var(--pp-border); }
-        .pp-support {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-top: 14px;
-            padding-top: 14px;
-            border-top: 1px solid var(--pp-border);
-        }
-        .pp-btn-wa, .pp-btn-discord {
-            flex: 1;
-            min-width: 170px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 7px;
-            padding: 9px 14px;
-            border-radius: 8px;
-            font-size: 13px;
-            font-weight: 600;
-            color: #ffffff !important;
-            text-decoration: none !important;
-            transition: opacity 0.15s;
-        }
-        .pp-btn-wa { background: #22c55e; }
-        .pp-btn-discord { background: #5865f2; }
-        .pp-btn-wa:hover, .pp-btn-discord:hover { opacity: 0.92; }
-        .pp-notice {
-            margin-top: 12px;
-            padding: 9px 12px;
-            border-radius: 8px;
-            background: var(--pp-surface);
-            border: 1px solid var(--pp-border);
-            font-size: 12px;
-            color: var(--pp-muted);
-        }
-        .pp-section-label {
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: var(--pp-muted);
-            margin: 0 0 8px 2px;
-        }
-        .pp-acc {
-            background: var(--pp-bg);
-            border: 1px solid var(--pp-border);
-            border-radius: 10px;
-            margin-bottom: 8px;
-            overflow: hidden;
-        }
-        .pp-acc.is-open { border-color: var(--pp-accent); }
-        .pp-acc-head {
-            width: 100%;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 12px 16px;
-            background: none;
-            border: 0;
-            cursor: pointer;
-            color: var(--pp-text);
-            text-align: left;
-            font: inherit;
-        }
-        .pp-acc-head:hover { background: var(--pp-surface); }
-        .pp-acc-title-wrap { display: flex; align-items: center; gap: 10px; }
-        .pp-acc-num {
-            width: 26px;
-            height: 26px;
-            border-radius: 6px;
-            border: 1px solid var(--pp-border);
-            background: var(--pp-surface);
-            color: var(--pp-accent);
-            font-size: 12px;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-        .pp-acc-name { font-size: 14px; font-weight: 600; color: var(--pp-text); }
-        .pp-acc-badge { font-size: 11px; font-weight: 600; color: var(--pp-accent); margin-left: 6px; }
-        .pp-chevron {
-            width: 16px;
-            height: 16px;
-            color: var(--pp-muted);
-            transition: transform 0.2s;
-            flex-shrink: 0;
-        }
-        .pp-acc.is-open .pp-chevron { transform: rotate(180deg); color: var(--pp-accent); }
-        .pp-acc-body {
-            display: none;
-            padding: 16px;
-            border-top: 1px solid var(--pp-border);
-            background: var(--pp-surface);
-        }
-        .pp-acc.is-open .pp-acc-body { display: block; }
-        .pp-acc-grid {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 16px;
-            align-items: center;
-        }
-        @media (min-width: 580px) {
-            .pp-acc-grid { grid-template-columns: 1fr 164px; }
-        }
-        .pp-field-row { margin-bottom: 10px; }
-        .pp-field-row:last-child { margin-bottom: 0; }
-        .pp-field-lbl {
-            font-size: 10px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            color: var(--pp-muted);
-            margin-bottom: 2px;
-        }
-        .pp-val { font-size: 13px; font-weight: 600; color: var(--pp-text); word-break: break-word; }
-        .pp-copy-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-        .pp-mono {
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            font-size: 13px;
-            font-weight: 700;
-            background: var(--pp-bg);
-            border: 1px solid var(--pp-border);
-            padding: 4px 8px;
-            border-radius: 6px;
-            color: var(--pp-text);
-            user-select: all;
-            word-break: break-all;
-        }
-        .pp-mono-accent { color: var(--pp-accent-dark); }
-        .pp-copy-btn {
-            background: var(--pp-bg);
-            border: 1px solid var(--pp-border);
-            color: var(--pp-muted);
-            border-radius: 6px;
-            padding: 4px 9px;
-            font-size: 11px;
-            font-weight: 600;
-            cursor: pointer;
-            font-family: inherit;
-        }
-        .pp-copy-btn:hover { border-color: var(--pp-accent); color: var(--pp-accent-dark); }
-        .pp-qr-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
-        .pp-qr-frame {
-            background: #ffffff;
-            border: 1px solid var(--pp-border);
-            border-radius: 10px;
-            padding: 8px;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .pp-qr-frame img, .pp-qr-frame svg {
-            width: 132px;
-            height: 132px;
-            object-fit: contain;
-            display: block;
-        }
-        .pp-qr-hint { font-size: 11px; color: var(--pp-muted); cursor: pointer; }
-        .pp-qr-empty {
-            width: 132px;
-            height: 100px;
-            border: 1px dashed var(--pp-border);
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 11px;
-            color: var(--pp-muted);
-            padding: 8px;
-        }
-        .pp-banner {
-            padding: 12px 14px;
-            border-radius: 9px;
-            font-size: 13px;
-            margin-bottom: 14px;
-            border: 1px solid transparent;
-        }
-        .pp-banner-amber { background: rgba(245, 158, 11, 0.1); border-color: rgba(245, 158, 11, 0.35); color: var(--pp-text); }
-        .pp-banner-info { background: rgba(2, 132, 199, 0.1); border-color: rgba(2, 132, 199, 0.3); color: var(--pp-info); }
-        .pp-banner-red { background: rgba(220, 38, 38, 0.1); border-color: rgba(220, 38, 38, 0.3); color: var(--pp-danger); }
-        .pp-banner-green { background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.3); color: var(--pp-text); text-align: center; padding: 20px; }
-        .pp-form-grid {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 10px;
-            margin-bottom: 10px;
-        }
-        @media (min-width: 540px) {
-            .pp-form-grid-2 { grid-template-columns: 1fr 1fr; }
-        }
-        .pp-label {
-            display: block;
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.03em;
-            color: var(--pp-muted);
-            margin-bottom: 4px;
-        }
-        .pp-input {
-            width: 100%;
-            background: var(--pp-input-bg);
-            border: 1px solid var(--pp-input-border);
-            color: var(--pp-text);
-            border-radius: 8px;
-            padding: 8px 11px;
-            font-size: 13px;
-            font-family: inherit;
-            box-sizing: border-box;
-        }
-        .pp-input:focus { outline: none; border-color: var(--pp-accent); }
-        .pp-hint { font-size: 11px; color: var(--pp-muted); margin-top: 3px; }
-        .pp-submit {
-            width: 100%;
-            background: var(--pp-accent);
-            color: #ffffff;
-            border: 0;
-            border-radius: 8px;
-            padding: 10px 16px;
-            font-size: 14px;
-            font-weight: 700;
-            cursor: pointer;
-            font-family: inherit;
-            transition: background 0.15s;
-        }
-        .pp-submit:hover { background: var(--pp-accent-dark); }
-        .pp-submit:disabled { opacity: 0.65; cursor: not-allowed; }
-        .pp-link-btn {
-            background: none;
-            border: 0;
-            padding: 0;
-            color: var(--pp-muted);
-            font-size: 12px;
-            text-decoration: underline;
-            cursor: pointer;
-            font-family: inherit;
-        }
-        .pp-history-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 8px;
-            padding: 9px 12px;
-            border: 1px solid var(--pp-border);
-            background: var(--pp-surface);
-            border-radius: 8px;
-            font-size: 12px;
-            margin-bottom: 6px;
-        }
-        .pp-history-item:last-child { margin-bottom: 0; }
-        .pp-modal {
-            display: none;
-            position: fixed;
-            inset: 0;
-            z-index: 9999;
-            background: rgba(0, 0, 0, 0.8);
-            align-items: center;
-            justify-content: center;
-            padding: 16px;
-        }
-        .pp-modal-inner {
-            background: #ffffff;
-            color: #0f172a;
-            border-radius: 12px;
-            padding: 18px;
-            max-width: 340px;
-            width: 100%;
-            text-align: center;
-        }
-        .pp-modal-head {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding-bottom: 10px;
-            margin-bottom: 12px;
-            border-bottom: 1px solid #e2e8f0;
-            font-weight: 700;
-            font-size: 14px;
-        }
-        .pp-modal-close {
-            background: none;
-            border: 0;
-            font-size: 20px;
-            line-height: 1;
-            cursor: pointer;
-            color: #64748b;
-        }
-        #ppQrModalBody img, #ppQrModalBody svg {
-            width: 240px;
-            height: 240px;
-            object-fit: contain;
-            display: block;
-            margin: 0 auto;
-        }
+        .pp-qr-box { cursor: pointer; }
+        .pp-qr-box img, .pp-qr-box svg { width: 136px; height: 136px; object-fit: contain; display: block; }
+        #ppQrModalBody img, #ppQrModalBody svg { width: 240px; height: 240px; object-fit: contain; display: block; margin: 0 auto; }
+        .pp-qr-modal { position: fixed; inset: 0; z-index: 1080; background: rgba(0, 0, 0, 0.65); }
     </style>
 
     <!-- Header Summary Card -->
-    <div class="pp-card">
-        <div class="pp-header">
-            <div>
-                <div class="pp-meta">
-                    <span>Invoice #<?= $invoiceNr ?></span>
-                    <?= $statusPill ?>
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="text-body-secondary small fw-semibold text-uppercase">Invoice #<?= $invoiceNr ?></span>
+                        <?= $statusBadge ?>
+                    </div>
+                    <h3 class="h4 mb-0"><?= $gatewayTitle ?></h3>
                 </div>
-                <h2 class="pp-title"><?= $gatewayTitle ?></h2>
+                <div class="text-sm-end">
+                    <div class="text-body-secondary small fw-semibold text-uppercase"><?= $rawPaid > 0.01 ? 'Remaining Due' : 'Amount Due' ?></div>
+                    <div class="h2 mb-0 fw-bold">
+                        <span class="fs-6 fw-semibold text-body-secondary me-1"><?= $currency ?></span><?= number_format($rawRemaining, 2) ?>
+                    </div>
+                    <?php if ($rawPaid > 0.01): ?>
+                        <div class="small text-body-secondary mt-1">
+                            Total: <?= $currency ?> <?= number_format($rawTotal, 2) ?> &middot; Paid: <?= $currency ?> <?= number_format($rawPaid, 2) ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
             </div>
-            <div class="pp-amount-wrap">
-                <div class="pp-amount-label"><?= $rawPaid > 0.01 ? 'Remaining Due' : 'Amount Due' ?></div>
-                <div class="pp-amount"><small><?= $currency ?></small><?= number_format($rawRemaining, 2) ?></div>
-                <?php if ($rawPaid > 0.01): ?>
-                    <div class="pp-subline">Total: <?= $currency ?> <?= number_format($rawTotal, 2) ?> &middot; Paid: <?= $currency ?> <?= number_format($rawPaid, 2) ?></div>
-                <?php endif; ?>
-            </div>
+
+            <?php if ($waPreUrl !== '' || $discordUrl !== ''): ?>
+                <div class="d-flex flex-wrap gap-2 mt-3 pt-3 border-top">
+                    <?php if ($waPreUrl !== ''): ?>
+                        <a class="btn btn-success flex-fill" href="<?= $waPreUrl ?>" target="_blank" rel="noopener noreferrer">Chat on WhatsApp</a>
+                    <?php endif; ?>
+                    <?php if ($discordUrl !== ''): ?>
+                        <a class="btn btn-outline-primary flex-fill" href="<?= $discordUrl ?>" target="_blank" rel="noopener noreferrer">Join Discord</a>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($customNotice !== ''): ?>
+                <div class="mt-3 p-2 px-3 rounded border bg-body-tertiary small text-body-secondary">
+                    <?= $customNotice ?>
+                </div>
+            <?php endif; ?>
         </div>
-
-        <?php if ($waPreUrl !== '' || $discordUrl !== ''): ?>
-            <div class="pp-support">
-                <?php if ($waPreUrl !== ''): ?>
-                    <a class="pp-btn-wa" href="<?= $waPreUrl ?>" target="_blank" rel="noopener noreferrer">Chat on WhatsApp</a>
-                <?php endif; ?>
-                <?php if ($discordUrl !== ''): ?>
-                    <a class="pp-btn-discord" href="<?= $discordUrl ?>" target="_blank" rel="noopener noreferrer">Join Discord</a>
-                <?php endif; ?>
-            </div>
-        <?php endif; ?>
-
-        <?php if ($customNotice !== ''): ?>
-            <div class="pp-notice"><?= $customNotice ?></div>
-        <?php endif; ?>
     </div>
 
     <?php if (!$isPaid && !$isCanceled): ?>
         <!-- Bank Accounts Accordion -->
-        <div style="margin-bottom: 14px;">
-            <div class="pp-section-label">Select Payment Method</div>
+        <div class="mb-3">
+            <div class="small fw-semibold text-body-secondary text-uppercase mb-2 px-1">Select Payment Method</div>
             <?php if (empty($accounts)): ?>
-                <div class="pp-card" style="text-align:center; color: var(--pp-muted);">
-                    No active payment accounts configured yet. Please contact support.
+                <div class="card">
+                    <div class="card-body text-center text-body-secondary py-4">
+                        No active payment accounts configured yet. Please contact support.
+                    </div>
                 </div>
             <?php else: ?>
-                <?php foreach ($accounts as $idx => $acc): ?>
-                    <?php
-                    $isOpen = $idx === 0;
-                    $accName = self::e($acc['name'] ?? '');
-                    $accBadge = self::e($acc['badge'] ?? '');
-                    $accTitle = self::e($acc['account_title'] ?? '');
-                    $accNum = self::e($acc['account_number'] ?? '');
-                    $accRouting = self::e($acc['routing_code'] ?? '');
-                    $accInstr = self::e($acc['instructions'] ?? '');
-                    $qrSrc = self::e($acc['qr_src'] ?? '');
-                    $needsClientQr = !empty($acc['needs_client_qr']) && !empty($acc['resolved_qr_payload']);
-                    $clientPayload = self::e($acc['resolved_qr_payload'] ?? '');
-                    $refCode = 'INV-' . $invoiceNr;
-                    ?>
-                    <div class="pp-acc <?= $isOpen ? 'is-open' : '' ?>" data-bank-name="<?= $accName ?>">
-                        <button type="button" class="pp-acc-head" aria-expanded="<?= $isOpen ? 'true' : 'false' ?>">
-                            <span class="pp-acc-title-wrap">
-                                <span class="pp-acc-num"><?= $idx + 1 ?></span>
-                                <span>
-                                    <span class="pp-acc-name"><?= $accName ?></span>
+                <div class="accordion" id="ppAccountsAccordion">
+                    <?php foreach ($accounts as $idx => $acc): ?>
+                        <?php
+                        $isOpen = $idx === 0;
+                        $accName = self::e($acc['name'] ?? '');
+                        $accBadge = self::e($acc['badge'] ?? '');
+                        $accTitle = self::e($acc['account_title'] ?? '');
+                        $accNum = self::e($acc['account_number'] ?? '');
+                        $accRouting = self::e($acc['routing_code'] ?? '');
+                        $accInstr = self::e($acc['instructions'] ?? '');
+                        $qrSrc = self::e($acc['qr_src'] ?? '');
+                        $needsClientQr = !empty($acc['needs_client_qr']) && !empty($acc['resolved_qr_payload']);
+                        $clientPayload = self::e($acc['resolved_qr_payload'] ?? '');
+                        $refCode = 'INV-' . $invoiceNr;
+                        ?>
+                        <div class="accordion-item pp-acc" data-bank-name="<?= $accName ?>">
+                            <h2 class="accordion-header">
+                                <button type="button" class="accordion-button <?= $isOpen ? '' : 'collapsed' ?>" aria-expanded="<?= $isOpen ? 'true' : 'false' ?>">
+                                    <span class="badge bg-body-tertiary text-body border me-2"><?= $idx + 1 ?></span>
+                                    <span class="fw-semibold"><?= $accName ?></span>
                                     <?php if ($accBadge !== ''): ?>
-                                        <span class="pp-acc-badge"><?= $accBadge ?></span>
+                                        <span class="badge bg-primary-lt text-primary ms-2"><?= $accBadge ?></span>
                                     <?php endif; ?>
-                                </span>
-                            </span>
-                            <svg class="pp-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-                        </button>
-                        <div class="pp-acc-body">
-                            <div class="pp-acc-grid">
-                                <div>
-                                    <div class="pp-field-row">
-                                        <div class="pp-field-lbl">Account Title</div>
-                                        <div class="pp-val"><?= $accTitle ?></div>
-                                    </div>
-                                    <div class="pp-field-row">
-                                        <div class="pp-field-lbl">Account Number / IBAN / Raast ID</div>
-                                        <div class="pp-copy-row">
-                                            <span class="pp-mono pp-mono-accent" data-copy-target="1"><?= $accNum ?></span>
-                                            <button type="button" class="pp-copy-btn" data-copy="<?= $accNum ?>">Copy</button>
+                                </button>
+                            </h2>
+                            <div class="accordion-collapse collapse <?= $isOpen ? 'show' : '' ?>">
+                                <div class="accordion-body bg-body-tertiary">
+                                    <div class="row g-3 align-items-center">
+                                        <div class="col">
+                                            <div class="mb-2">
+                                                <div class="small text-body-secondary text-uppercase fw-semibold" style="font-size: 0.7rem;">Account Title</div>
+                                                <div class="fw-semibold"><?= $accTitle ?></div>
+                                            </div>
+                                            <div class="mb-2">
+                                                <div class="small text-body-secondary text-uppercase fw-semibold" style="font-size: 0.7rem;">Account Number / IBAN / Raast ID</div>
+                                                <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                                                    <code class="px-2 py-1 rounded border bg-body text-body fw-bold user-select-all text-break"><?= $accNum ?></code>
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary pp-copy-btn" data-copy="<?= $accNum ?>">Copy</button>
+                                                </div>
+                                            </div>
+                                            <?php if ($accRouting !== ''): ?>
+                                                <div class="mb-2">
+                                                    <div class="small text-body-secondary text-uppercase fw-semibold" style="font-size: 0.7rem;">Bank / Branch</div>
+                                                    <div><?= $accRouting ?></div>
+                                                </div>
+                                            <?php endif; ?>
+                                            <div>
+                                                <div class="small text-body-secondary text-uppercase fw-semibold" style="font-size: 0.7rem;">Transfer Reference</div>
+                                                <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                                                    <code class="px-2 py-1 rounded border bg-body text-body fw-semibold user-select-all"><?= $refCode ?></code>
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary pp-copy-btn" data-copy="<?= $refCode ?>">Copy</button>
+                                                </div>
+                                            </div>
+                                            <?php if ($accInstr !== ''): ?>
+                                                <div class="mt-2 p-2 rounded border bg-body small text-body-secondary"><?= $accInstr ?></div>
+                                            <?php endif; ?>
+                                        </div>
+                                        <div class="col-12 col-sm-auto text-center pp-qr-wrap">
+                                            <?php if ($qrSrc !== ''): ?>
+                                                <div class="pp-qr-box pp-qr-frame bg-white border rounded p-2 d-inline-flex align-items-center justify-content-center" data-qr-open="1" data-qr-title="<?= $accName ?>">
+                                                    <img src="<?= $qrSrc ?>" alt="QR Code">
+                                                </div>
+                                                <div class="small text-body-secondary mt-1" style="cursor: pointer;" data-qr-open="1" data-qr-title="<?= $accName ?>">Click to enlarge</div>
+                                            <?php elseif ($needsClientQr): ?>
+                                                <div class="pp-qr-box pp-qr-frame pp-client-qr bg-white border rounded p-2 d-inline-flex align-items-center justify-content-center" data-payload="<?= $clientPayload ?>" data-qr-open="1" data-qr-title="<?= $accName ?>"></div>
+                                                <div class="small text-body-secondary mt-1" style="cursor: pointer;" data-qr-open="1" data-qr-title="<?= $accName ?>">Scan to Pay</div>
+                                            <?php else: ?>
+                                                <div class="border rounded bg-body d-inline-flex align-items-center justify-content-center text-body-secondary small p-3" style="width: 136px; height: 100px; border-style: dashed !important;">
+                                                    Manual Transfer
+                                                </div>
+                                            <?php endif; ?>
                                         </div>
                                     </div>
-                                    <?php if ($accRouting !== ''): ?>
-                                        <div class="pp-field-row">
-                                            <div class="pp-field-lbl">Bank / Branch</div>
-                                            <div class="pp-val"><?= $accRouting ?></div>
-                                        </div>
-                                    <?php endif; ?>
-                                    <div class="pp-field-row">
-                                        <div class="pp-field-lbl">Transfer Reference</div>
-                                        <div class="pp-copy-row">
-                                            <span class="pp-mono" data-copy-target="1"><?= $refCode ?></span>
-                                            <button type="button" class="pp-copy-btn" data-copy="<?= $refCode ?>">Copy</button>
-                                        </div>
-                                    </div>
-                                    <?php if ($accInstr !== ''): ?>
-                                        <div class="pp-notice" style="margin-top: 10px;"><?= $accInstr ?></div>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="pp-qr-wrap">
-                                    <?php if ($qrSrc !== ''): ?>
-                                        <div class="pp-qr-frame" data-qr-open="1" data-qr-title="<?= $accName ?>">
-                                            <img src="<?= $qrSrc ?>" alt="QR Code">
-                                        </div>
-                                        <div class="pp-qr-hint" data-qr-open="1" data-qr-title="<?= $accName ?>">Click to enlarge</div>
-                                    <?php elseif ($needsClientQr): ?>
-                                        <div class="pp-qr-frame pp-client-qr" data-payload="<?= $clientPayload ?>" data-qr-open="1" data-qr-title="<?= $accName ?>"></div>
-                                        <div class="pp-qr-hint" data-qr-open="1" data-qr-title="<?= $accName ?>">Scan to Pay</div>
-                                    <?php else: ?>
-                                        <div class="pp-qr-empty">Manual Transfer</div>
-                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>
-                    </div>
-                <?php endforeach; ?>
+                    <?php endforeach; ?>
+                </div>
             <?php endif; ?>
         </div>
     <?php endif; ?>
 
     <!-- Payment History (when multiple or partial submissions exist) -->
     <?php if (count($transactions) > 0 && (count($transactions) > 1 || $rawPaid > 0.01 || array_filter($transactions, static fn (array $t): bool => !empty($t['is_partial'])))): ?>
-        <div class="pp-card">
-            <div class="pp-section-label" style="margin-bottom: 10px;">Payment History</div>
-            <?php foreach ($transactions as $t): ?>
-                <?php
-                $badgeCls = $t['is_verified'] ? 'pp-pill-green' : ($t['is_pending'] ? 'pp-pill-amber' : ($t['is_declined'] ? 'pp-pill-red' : 'pp-pill-blue'));
-                ?>
-                <div class="pp-history-item">
-                    <div>
-                        <strong><?= self::e($t['currency']) ?> <?= number_format((float) $t['amount'], 2) ?></strong>
-                        <span style="color: var(--pp-muted); font-family: monospace; margin-left: 6px;">TRX: <?= self::e($t['transaction_id']) ?></span>
-                        <?php if ($t['decline_reason'] !== '' || $t['admin_notes'] !== ''): ?>
-                            <div style="color: var(--pp-muted); margin-top: 2px;"><?= self::e($t['decline_reason'] !== '' ? $t['decline_reason'] : $t['admin_notes']) ?></div>
-                        <?php endif; ?>
+        <div class="card mb-3">
+            <div class="card-header py-2">
+                <h4 class="card-title small text-uppercase text-body-secondary mb-0">Payment History</h4>
+            </div>
+            <div class="list-group list-group-flush">
+                <?php foreach ($transactions as $t): ?>
+                    <?php
+                    $badgeCls = $t['is_verified'] ? 'bg-success-lt text-success' : ($t['is_pending'] ? 'bg-warning-lt text-warning' : ($t['is_declined'] ? 'bg-danger-lt text-danger' : 'bg-info-lt text-info'));
+                    ?>
+                    <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+                        <div class="small">
+                            <strong><?= self::e($t['currency']) ?> <?= number_format((float) $t['amount'], 2) ?></strong>
+                            <span class="text-body-secondary font-monospace ms-2">TRX: <?= self::e($t['transaction_id']) ?></span>
+                            <?php if ($t['decline_reason'] !== '' || $t['admin_notes'] !== ''): ?>
+                                <div class="text-body-secondary mt-1"><?= self::e($t['decline_reason'] !== '' ? $t['decline_reason'] : $t['admin_notes']) ?></div>
+                            <?php endif; ?>
+                        </div>
+                        <span class="badge <?= $badgeCls ?>"><?= self::e($t['status_label']) ?></span>
                     </div>
-                    <span class="pp-pill <?= $badgeCls ?>"><?= self::e($t['status_label']) ?></span>
-                </div>
-            <?php endforeach; ?>
+                <?php endforeach; ?>
+            </div>
         </div>
     <?php endif; ?>
 
     <!-- Status / Proof Form Card -->
-    <div class="pp-card">
-        <?php if ($isPaid): ?>
-            <div class="pp-banner pp-banner-green" style="margin-bottom: 0;">
-                <div style="font-size: 16px; font-weight: 700; margin-bottom: 4px;">Payment Verified</div>
-                <div style="font-size: 13px; color: var(--pp-muted); margin-bottom: 12px;">Your payment has been confirmed and this invoice is paid.</div>
-                <a href="<?= $invoiceUrl ?>" class="pp-submit" style="display:inline-block; width:auto; text-decoration:none; padding:8px 18px;">View Invoice</a>
-            </div>
-        <?php elseif ($isCanceled): ?>
-            <div class="pp-banner pp-banner-red" style="margin-bottom: 0;">
-                This invoice is canceled and can no longer accept payments.
-            </div>
-        <?php else: ?>
-            <?php if ($isPendingVerif): ?>
-                <div class="pp-banner pp-banner-amber">
-                    <div style="font-weight: 700; color: var(--pp-amber); margin-bottom: 4px;">Verification in Progress</div>
-                    <?php foreach ($pendingTxs as $pTx): ?>
-                        <div>Submitted <strong><?= self::e($pTx['currency']) ?> <?= number_format((float) $pTx['amount'], 2) ?></strong> (TRX: <span style="font-family:monospace;"><?= self::e($pTx['transaction_id']) ?></span>)</div>
-                    <?php endforeach; ?>
-                    <div class="pp-hint" style="margin-top: 6px;">
-                        <?php if ($uncoveredDue > 0.01): ?>
-                            Remaining uncovered balance: <strong><?= $currency ?> <?= number_format($uncoveredDue, 2) ?></strong>. You can submit another partial proof below.
-                        <?php else: ?>
-                            This page updates automatically once reviewed.
+    <div class="card">
+        <div class="card-body">
+            <?php if ($isPaid): ?>
+                <div class="text-center py-3">
+                    <div class="h4 text-success mb-1">Payment Verified</div>
+                    <p class="text-body-secondary small mb-3">Your payment has been confirmed and this invoice is paid.</p>
+                    <a href="<?= $invoiceUrl ?>" class="btn btn-primary">View Invoice</a>
+                </div>
+            <?php elseif ($isCanceled): ?>
+                <div class="alert alert-danger mb-0" role="alert">
+                    This invoice is canceled and can no longer accept payments.
+                </div>
+            <?php else: ?>
+                <?php if ($isPendingVerif): ?>
+                    <div class="alert alert-warning" role="alert">
+                        <div class="fw-bold mb-1">Verification in Progress</div>
+                        <?php foreach ($pendingTxs as $pTx): ?>
+                            <div class="small">Submitted <strong><?= self::e($pTx['currency']) ?> <?= number_format((float) $pTx['amount'], 2) ?></strong> (TRX: <span class="font-monospace"><?= self::e($pTx['transaction_id']) ?></span>)</div>
+                        <?php endforeach; ?>
+                        <div class="small text-body-secondary mt-2">
+                            <?php if ($uncoveredDue > 0.01): ?>
+                                Remaining uncovered balance: <strong><?= $currency ?> <?= number_format($uncoveredDue, 2) ?></strong>. You can submit another partial proof below.
+                            <?php else: ?>
+                                This page updates automatically once reviewed.
+                            <?php endif; ?>
+                        </div>
+                        <?php if ($waPostUrl !== ''): ?>
+                            <div class="mt-2">
+                                <a class="btn btn-success btn-sm" href="<?= $waPostUrl ?>" target="_blank" rel="noopener noreferrer">Send Screenshot on WhatsApp</a>
+                            </div>
                         <?php endif; ?>
                     </div>
-                    <?php if ($waPostUrl !== ''): ?>
-                        <div style="margin-top: 10px;">
-                            <a class="pp-btn-wa" href="<?= $waPostUrl ?>" target="_blank" rel="noopener noreferrer" style="flex:0; width:auto;">Send Screenshot on WhatsApp</a>
+                    <?php if ($uncoveredDue <= 0.01): ?>
+                        <div class="text-center mb-2">
+                            <button type="button" class="btn btn-link btn-sm text-body-secondary" id="ppToggleExtraForm">Submit another split/partial payment proof</button>
                         </div>
                     <?php endif; ?>
-                </div>
-                <?php if ($uncoveredDue <= 0.01): ?>
-                    <div style="text-align:center; margin-bottom: 10px;">
-                        <button type="button" class="pp-link-btn" id="ppToggleExtraForm">Submit another split/partial payment proof</button>
-                    </div>
-                <?php endif; ?>
-            <?php endif; ?>
-
-            <div id="ppFormWrap" style="<?= ($isPendingVerif && $uncoveredDue <= 0.01) ? 'display:none;' : '' ?>">
-                <?php if ($isFlagged && $flaggedTx !== null): ?>
-                    <div class="pp-banner pp-banner-info">
-                        <strong>Action Required:</strong> <?= self::e($flaggedTx['admin_notes'] !== '' ? $flaggedTx['admin_notes'] : 'Please check your transaction details and submit updated proof.') ?>
-                    </div>
-                <?php elseif ($isDeclined && $declinedTx !== null): ?>
-                    <div class="pp-banner pp-banner-red">
-                        <strong>Previous Submission Declined:</strong> <?= self::e($declinedTx['decline_reason'] !== '' ? $declinedTx['decline_reason'] : 'Transaction details could not be verified.') ?>
-                    </div>
                 <?php endif; ?>
 
-                <div style="font-size: 15px; font-weight: 700; margin-bottom: 2px;">Confirm Payment</div>
-                <div style="font-size: 12px; color: var(--pp-muted); margin-bottom: 12px;">Enter your transaction reference after making the transfer.</div>
+                <div id="ppFormWrap" style="<?= ($isPendingVerif && $uncoveredDue <= 0.01) ? 'display:none;' : '' ?>">
+                    <?php if ($isFlagged && $flaggedTx !== null): ?>
+                        <div class="alert alert-info" role="alert">
+                            <strong>Action Required:</strong> <?= self::e($flaggedTx['admin_notes'] !== '' ? $flaggedTx['admin_notes'] : 'Please check your transaction details and submit updated proof.') ?>
+                        </div>
+                    <?php elseif ($isDeclined && $declinedTx !== null): ?>
+                        <div class="alert alert-danger" role="alert">
+                            <strong>Previous Submission Declined:</strong> <?= self::e($declinedTx['decline_reason'] !== '' ? $declinedTx['decline_reason'] : 'Transaction details could not be verified.') ?>
+                        </div>
+                    <?php endif; ?>
 
-                <div id="ppFormAlert" class="pp-banner" style="display:none;"></div>
+                    <h4 class="mb-1">Confirm Payment</h4>
+                    <p class="small text-body-secondary mb-3">Enter your transaction reference after making the transfer.</p>
 
-                <form id="ppProofForm" action="<?= $submitUrl ?>" method="POST" enctype="multipart/form-data">
-                    <input type="hidden" name="CSRFToken" value="<?= $csrfToken ?>">
-                    <input type="hidden" name="bank_account_name" id="ppSelectedBank" value="<?= self::e($defaultBankName) ?>">
+                    <div id="ppFormAlert" class="alert d-none" role="alert"></div>
 
-                    <div class="pp-form-grid">
-                        <div>
-                            <label class="pp-label" for="ppAmount">Amount Paid (<?= $currency ?>) <span style="font-weight:500; text-transform:none;">(Editable for partial payment)</span></label>
-                            <input class="pp-input" id="ppAmount" type="number" name="amount" step="0.01" min="0.01"
+                    <form id="ppProofForm" action="<?= $submitUrl ?>" method="POST" enctype="multipart/form-data">
+                        <input type="hidden" name="CSRFToken" value="<?= $csrfToken ?>">
+                        <input type="hidden" name="bank_account_name" id="ppSelectedBank" value="<?= self::e($defaultBankName) ?>">
+
+                        <div class="mb-3">
+                            <label class="form-label" for="ppAmount">Amount Paid (<?= $currency ?>) <span class="text-body-secondary fw-normal small">(Editable for partial payment)</span></label>
+                            <input class="form-control font-monospace fw-semibold" id="ppAmount" type="number" name="amount" step="0.01" min="0.01"
                                    max="<?= number_format($rawRemaining, 2, '.', '') ?>"
                                    value="<?= number_format($defaultPayAmount, 2, '.', '') ?>"
                                    data-remaining="<?= number_format($rawRemaining, 2, '.', '') ?>"
-                                   data-currency="<?= $currency ?>"
-                                   style="font-family:monospace; font-weight:700;">
-                            <div class="pp-hint" id="ppAmountHint">
+                                   data-currency="<?= $currency ?>">
+                            <div class="form-text" id="ppAmountHint">
                                 <?php if ($defaultPayAmount < ($rawRemaining - 0.01)): ?>
                                     Partial payment: <?= $currency ?> <?= number_format(max(0.0, $rawRemaining - $defaultPayAmount), 2) ?> will remain due after verification.
                                 <?php else: ?>
@@ -700,49 +326,50 @@ class CheckoutRenderer
                                 <?php endif; ?>
                             </div>
                         </div>
-                    </div>
 
-                    <div class="pp-form-grid pp-form-grid-2">
-                        <div>
-                            <label class="pp-label" for="ppTrx">Transaction ID (TRX / UTR) *</label>
-                            <input class="pp-input" id="ppTrx" type="text" name="transaction_id" required maxlength="100" placeholder="e.g. 1928374652" style="font-family:monospace;">
+                        <div class="row g-3 mb-3">
+                            <div class="col-sm-6">
+                                <label class="form-label" for="ppTrx">Transaction ID (TRX / UTR) *</label>
+                                <input class="form-control font-monospace" id="ppTrx" type="text" name="transaction_id" required maxlength="100" placeholder="e.g. 1928374652">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label" for="ppSender">Sender Name or Mobile *</label>
+                                <input class="form-control" id="ppSender" type="text" name="sender_name" required maxlength="150" placeholder="e.g. Ali or 03001234567">
+                            </div>
                         </div>
-                        <div>
-                            <label class="pp-label" for="ppSender">Sender Name or Mobile *</label>
-                            <input class="pp-input" id="ppSender" type="text" name="sender_name" required maxlength="150" placeholder="e.g. Ali or 03001234567">
-                        </div>
-                    </div>
 
-                    <div class="pp-form-grid">
-                        <div>
-                            <label class="pp-label" for="ppProof">Receipt Screenshot / PDF <?= $requireProof ? '*' : '(Optional)' ?></label>
-                            <input class="pp-input" id="ppProof" type="file" name="proof_image" <?= $requireProof ? 'required' : '' ?> accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" style="padding: 6px;">
-                            <div class="pp-hint">Max 5 MB. Accepted: JPG, PNG, WEBP, GIF, PDF.</div>
+                        <div class="mb-3">
+                            <label class="form-label" for="ppProof">Receipt Screenshot / PDF <?= $requireProof ? '*' : '(Optional)' ?></label>
+                            <input class="form-control" id="ppProof" type="file" name="proof_image" <?= $requireProof ? 'required' : '' ?> accept="image/jpeg,image/png,image/webp,image/gif,application/pdf">
+                            <div class="form-text">Max 5 MB. Accepted: JPG, PNG, WEBP, GIF, PDF.</div>
                         </div>
-                    </div>
 
-                    <div class="pp-form-grid">
-                        <div>
-                            <label class="pp-label" for="ppNote">Note (Optional)</label>
-                            <input class="pp-input" id="ppNote" type="text" name="customer_notes" maxlength="1000" placeholder="e.g. Paid half now">
+                        <div class="mb-3">
+                            <label class="form-label" for="ppNote">Note (Optional)</label>
+                            <input class="form-control" id="ppNote" type="text" name="customer_notes" maxlength="1000" placeholder="e.g. Paid half now">
                         </div>
-                    </div>
 
-                    <button type="submit" class="pp-submit" id="ppSubmitBtn">Submit Payment Details</button>
-                </form>
-            </div>
-        <?php endif; ?>
+                        <button type="submit" class="btn btn-primary w-100" id="ppSubmitBtn">Submit Payment Details</button>
+                    </form>
+                </div>
+            <?php endif; ?>
+        </div>
     </div>
 </div>
 
-<div class="pp-modal" id="ppQrModal">
-    <div class="pp-modal-inner">
-        <div class="pp-modal-head">
-            <span id="ppQrModalTitle">QR Code</span>
-            <button type="button" class="pp-modal-close" id="ppQrModalClose" aria-label="Close">&times;</button>
+<!-- Theme-aware QR Lightbox -->
+<div class="pp-qr-modal d-none align-items-center justify-content-center p-3" id="ppQrModal" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-sm w-100 m-0" style="max-width: 340px;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="ppQrModalTitle">QR Code</h5>
+                <button type="button" class="btn-close" id="ppQrModalClose" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center">
+                <div class="bg-white border rounded p-2 d-inline-block" id="ppQrModalBody"></div>
+                <div class="small text-body-secondary mt-2">Scan with your mobile banking app.</div>
+            </div>
         </div>
-        <div id="ppQrModalBody"></div>
-        <div style="font-size:11px; color:#64748b; margin-top:10px;">Scan with your mobile banking app.</div>
     </div>
 </div>
 
@@ -774,23 +401,26 @@ class CheckoutRenderer
         });
     }
 
-    // Accordion toggle
-    var accs = root.querySelectorAll('.pp-acc');
+    // Native Bootstrap accordion toggling (works even without bootstrap.Collapse JS)
+    var items = root.querySelectorAll('.pp-acc');
     var bankInput = document.getElementById('ppSelectedBank');
-    accs.forEach(function (acc) {
-        var head = acc.querySelector('.pp-acc-head');
-        if (!head) return;
-        head.addEventListener('click', function () {
-            var wasOpen = acc.classList.contains('is-open');
-            accs.forEach(function (other) {
-                other.classList.remove('is-open');
-                var oh = other.querySelector('.pp-acc-head');
-                if (oh) oh.setAttribute('aria-expanded', 'false');
+    items.forEach(function (item) {
+        var btn = item.querySelector('.accordion-button');
+        var panel = item.querySelector('.accordion-collapse');
+        if (!btn || !panel) return;
+        btn.addEventListener('click', function () {
+            var wasOpen = panel.classList.contains('show');
+            items.forEach(function (other) {
+                var ob = other.querySelector('.accordion-button');
+                var op = other.querySelector('.accordion-collapse');
+                if (ob) { ob.classList.add('collapsed'); ob.setAttribute('aria-expanded', 'false'); }
+                if (op) op.classList.remove('show');
             });
             if (!wasOpen) {
-                acc.classList.add('is-open');
-                head.setAttribute('aria-expanded', 'true');
-                if (bankInput) bankInput.value = acc.getAttribute('data-bank-name') || '';
+                btn.classList.remove('collapsed');
+                btn.setAttribute('aria-expanded', 'true');
+                panel.classList.add('show');
+                if (bankInput) bankInput.value = item.getAttribute('data-bank-name') || '';
             }
         });
     });
@@ -832,14 +462,14 @@ class CheckoutRenderer
         });
     });
 
-    // QR lightbox
+    // QR lightbox modal
     var modal = document.getElementById('ppQrModal');
     var modalTitle = document.getElementById('ppQrModalTitle');
     var modalBody = document.getElementById('ppQrModalBody');
     var modalClose = document.getElementById('ppQrModalClose');
 
     function closeModal() {
-        if (modal) modal.style.display = 'none';
+        if (modal) { modal.classList.add('d-none'); modal.classList.remove('d-flex'); }
         if (modalBody) modalBody.innerHTML = '';
     }
     if (modalClose) modalClose.addEventListener('click', closeModal);
@@ -850,13 +480,12 @@ class CheckoutRenderer
             var wrap = el.closest('.pp-qr-wrap');
             if (!wrap || !modal || !modalBody) return;
             var frame = wrap.querySelector('.pp-qr-frame');
-            if (!frame) return;
-            var clone = frame.firstElementChild ? frame.firstElementChild.cloneNode(true) : null;
-            if (!clone) return;
+            if (!frame || !frame.firstElementChild) return;
             modalBody.innerHTML = '';
-            modalBody.appendChild(clone);
+            modalBody.appendChild(frame.firstElementChild.cloneNode(true));
             if (modalTitle) modalTitle.textContent = el.getAttribute('data-qr-title') || 'QR Code';
-            modal.style.display = 'flex';
+            modal.classList.remove('d-none');
+            modal.classList.add('d-flex');
         });
     });
 
@@ -868,18 +497,18 @@ class CheckoutRenderer
             var maxDue = parseFloat(amtInput.getAttribute('data-remaining') || '0');
             var cur = amtInput.getAttribute('data-currency') || '';
             var val = parseFloat(amtInput.value || '0');
+            amtHint.classList.remove('text-danger', 'text-warning', 'text-success');
             if (isNaN(val) || val <= 0) {
                 amtHint.textContent = 'Enter a valid amount up to ' + cur + ' ' + maxDue.toFixed(2) + '.';
-                amtHint.style.color = '';
             } else if (val > maxDue + 0.01) {
                 amtHint.textContent = 'Amount cannot exceed remaining due (' + cur + ' ' + maxDue.toFixed(2) + ').';
-                amtHint.style.color = '#dc2626';
+                amtHint.classList.add('text-danger');
             } else if (maxDue - val >= 0.01) {
                 amtHint.textContent = 'Partial payment: ' + cur + ' ' + (maxDue - val).toFixed(2) + ' will remain due after verification.';
-                amtHint.style.color = '#d97706';
+                amtHint.classList.add('text-warning');
             } else {
                 amtHint.textContent = 'Full remaining balance selected.';
-                amtHint.style.color = '#059669';
+                amtHint.classList.add('text-success');
             }
         });
     }
@@ -901,8 +530,7 @@ class CheckoutRenderer
     function showAlert(msg, isError) {
         if (!formAlert) return;
         formAlert.textContent = msg;
-        formAlert.className = 'pp-banner ' + (isError ? 'pp-banner-red' : 'pp-banner-green');
-        formAlert.style.display = 'block';
+        formAlert.className = 'alert ' + (isError ? 'alert-danger' : 'alert-success');
     }
 
     if (form) {
@@ -912,7 +540,7 @@ class CheckoutRenderer
                 submitBtn.disabled = true;
                 submitBtn.textContent = 'Submitting...';
             }
-            if (formAlert) formAlert.style.display = 'none';
+            if (formAlert) formAlert.className = 'alert d-none';
 
             fetch(form.action, {
                 method: 'POST',

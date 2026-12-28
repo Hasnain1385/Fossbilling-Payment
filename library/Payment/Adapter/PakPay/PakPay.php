@@ -9,7 +9,7 @@ declare(strict_types=1);
  */
 class Payment_Adapter_PakPay
 {
-    public const VERSION = '1.0.1';
+    public const VERSION = '1.0.2';
     public const GATEWAY_CODE = 'PakPay';
 
     protected ?\Pimple\Container $di = null;
@@ -49,7 +49,7 @@ class Payment_Adapter_PakPay
             'can_load_in_iframe' => false,
             'supports_one_time_payments' => true,
             'supports_subscriptions' => false,
-            'description' => 'Accept Pakistani bank & mobile wallet payments (Raast, Meezan, Easypaisa, JazzCash, SadaPay, NayaPay) with scanned static QR codes, partial payment & downgrade support, WhatsApp/Discord support buttons, and manual admin verification. Manage bank accounts, QR images, and payment proofs under Invoices -> PakPay.',
+            'description' => 'Accept Pakistani bank & mobile wallet payments (Raast, Meezan, Easypaisa, JazzCash, SadaPay, NayaPay) with scanned static QR codes, partial payment & downgrade support, WhatsApp/Discord support buttons, and manual admin verification.<br><strong>Where to add bank accounts:</strong> Activate the <strong>PakPay</strong> module under <strong>Extensions &rarr; Overview</strong>, then open <strong>Invoices &rarr; PakPay &rarr; Bank Accounts</strong>.',
             'logo' => [
                 'logo' => 'logo.png',
                 'height' => '50px',

@@ -2,6 +2,12 @@
 
 All notable changes to **PakPay for FOSSBilling** will be documented in this file.
 
+## [1.0.2] - 2026-12-28
+
+### Changed
+- Rebuilt checkout UI (`CheckoutRenderer.php`) to use FOSSBilling's native Bootstrap 5 / Tabler components (`card`, `accordion`, `alert`, `badge`, `btn`, `form-control`, `list-group`, `modal`) so it automatically inherits the active theme and light/dark mode (`data-bs-theme`).
+- Made the gateway description clearly explain where to activate the module and manage bank accounts (**Invoices → PakPay → Bank Accounts**).
+
 ## [1.0.1] - 2026-12-28
 
 ### Fixed
