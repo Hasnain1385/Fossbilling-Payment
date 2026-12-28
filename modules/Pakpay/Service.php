@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Request;
 
 class Service implements InjectionAwareInterface
 {
-    public const VERSION = '1.0.2';
+    public const VERSION = '1.0.3';
     public const GATEWAY_CODE = 'PakPay';
 
     public const STATUS_PENDING_PAYMENT = 'pending_payment';
@@ -486,6 +486,74 @@ class Service implements InjectionAwareInterface
         }
 
         return is_array($cfg) ? $cfg : [];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function getSettingsPayload(): array
+    {
+        $gw = $this->getGatewayEntity();
+        $cfg = $this->getGatewayConfig();
+
+        return [
+            'gateway_installed' => $gw instanceof \Model_PayGateway,
+            'gateway_enabled' => $gw instanceof \Model_PayGateway && !empty($gw->enabled),
+            'gateway_url' => $gw instanceof \Model_PayGateway
+                ? (string) $this->di['url']->adminLink('invoice/gateway/' . $gw->id)
+                : (string) $this->di['url']->adminLink('invoice/gateways'),
+            'gateway_title' => (string) ($cfg['gateway_title'] ?? ''),
+            'whatsapp_number' => (string) ($cfg['whatsapp_number'] ?? ''),
+            'discord_invite' => (string) ($cfg['discord_invite'] ?? ''),
+            'custom_notice' => (string) ($cfg['custom_notice'] ?? ''),
+            'require_proof_image' => $this->isProofRequired($cfg) ? '1' : '0',
+            'github_repo' => (string) ($cfg['github_repo'] ?? ''),
+        ];
+    }
+
+    /**
+     * Save PakPay gateway configuration directly into pay_gateway.config JSON.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     * @throws InformationException
+     */
+    public function saveGatewaySettings(array $input): array
+    {
+        $gw = $this->getGatewayEntity();
+        if (!$gw instanceof \Model_PayGateway) {
+            throw new InformationException('PakPay payment gateway is not installed yet. Install it under System -> Payment Gateways first.');
+        }
+
+        $cfg = $this->getGatewayConfig();
+
+        $cfg['gateway_title'] = self::cleanText(isset($input['gateway_title']) ? (string) $input['gateway_title'] : null, 120);
+        $cfg['whatsapp_number'] = self::cleanText(isset($input['whatsapp_number']) ? (string) $input['whatsapp_number'] : null, 40);
+
+        $rawDiscord = trim((string) ($input['discord_invite'] ?? ''));
+        if ($rawDiscord !== '' && self::sanitizeSafeHttpUrl($rawDiscord) === null) {
+            throw new InformationException('Discord invite link must be a valid http:// or https:// URL.');
+        }
+        $cfg['discord_invite'] = $rawDiscord;
+
+        $cfg['custom_notice'] = self::cleanText(isset($input['custom_notice']) ? (string) $input['custom_notice'] : null, 1000);
+        $cfg['require_proof_image'] = (!empty($input['require_proof_image']) && (string) $input['require_proof_image'] !== '0') ? '1' : '0';
+
+        $rawRepo = trim((string) ($input['github_repo'] ?? ''));
+        if ($rawRepo !== '') {
+            $normalizedRepo = GithubUpdateService::normalizeRepo($rawRepo);
+            if ($normalizedRepo === null) {
+                throw new InformationException('GitHub repository must be a valid owner/repo slug (e.g. Hasnain1385/Fossbilling-Payment).');
+            }
+            $cfg['github_repo'] = $normalizedRepo;
+        } else {
+            $cfg['github_repo'] = '';
+        }
+
+        $gw->config = json_encode($cfg, JSON_THROW_ON_ERROR);
+        $this->di['db']->store($gw);
+
+        return $this->getSettingsPayload();
     }
 
     public function findInvoiceByHash(string $hash): \Model_Invoice

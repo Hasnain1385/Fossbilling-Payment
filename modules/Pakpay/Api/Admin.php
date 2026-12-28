@@ -223,6 +223,34 @@ class Admin extends AbstractApi
      * @param array<string, mixed> $data
      * @return array<string, mixed>
      */
+    public function settings_get(array $data = []): array
+    {
+        $this->checkPermissions('pakpay', 'view');
+
+        /** @var Service $service */
+        $service = $this->getService();
+
+        return $service->getSettingsPayload();
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    public function settings_save(array $data): array
+    {
+        $this->checkPermissions('pakpay', 'manage');
+
+        /** @var Service $service */
+        $service = $this->getService();
+
+        return $service->saveGatewaySettings($data);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
     public function updates_check(array $data = []): array
     {
         $this->checkPermissions('pakpay', 'manage');

@@ -2,6 +2,15 @@
 
 All notable changes to **PakPay for FOSSBilling** will be documented in this file.
 
+## [1.0.3] - 2026-12-28
+
+### Added
+- Dedicated `mod_pakpay_settings.html.twig` page for **Extensions → Overview → PakPay → Settings** with full gateway settings and direct links to Bank Accounts & Verifications.
+- **Settings** tab directly inside **Invoices → PakPay** backed by `pakpay/settings_get` and `pakpay/settings_save` API endpoints (synced directly with `pay_gateway.config`).
+
+### Changed
+- Removed `max-width: 720px` cap on checkout (`CheckoutRenderer.php`) and `max-width: 640px` cap on Updates tab so PakPay fills the full width of the FOSSBilling page container.
+
 ## [1.0.2] - 2026-12-28
 
 ### Changed

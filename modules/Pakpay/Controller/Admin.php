@@ -66,15 +66,14 @@ class Admin implements InjectionAwareInterface
         $service->ensureTablesExist();
 
         $tab = (string) $app->getRequest()->query->get('tab', 'transactions');
-        if (!in_array($tab, ['transactions', 'accounts', 'updates'], true)) {
+        if (!in_array($tab, ['transactions', 'accounts', 'settings', 'updates'], true)) {
             $tab = 'transactions';
         }
 
         $status = (string) $app->getRequest()->query->get('status', 'all');
         $search = (string) $app->getRequest()->query->get('search', '');
 
-        $gateway = $service->getGatewayEntity();
-        $gatewayConfig = $service->getGatewayConfig();
+        $settings = $service->getSettingsPayload();
 
         $transactions = $service->getTransactions(['status' => $status, 'search' => $search], 100);
         $accounts = $service->getAccounts(false);
@@ -91,12 +90,11 @@ class Admin implements InjectionAwareInterface
             'transactions_json' => json_encode($transactions, $jsonFlags),
             'accounts' => $accounts,
             'accounts_json' => json_encode($accounts, $jsonFlags),
-            'gateway_installed' => $gateway !== null,
-            'gateway_enabled' => $gateway !== null && !empty($gateway->enabled),
-            'gateway_url' => $gateway !== null
-                ? $this->di['url']->adminLink('invoice/gateway/' . $gateway->id)
-                : $this->di['url']->adminLink('invoice/gateways'),
-            'github_repo' => (string) ($gatewayConfig['github_repo'] ?? ''),
+            'settings' => $settings,
+            'gateway_installed' => $settings['gateway_installed'],
+            'gateway_enabled' => $settings['gateway_enabled'],
+            'gateway_url' => $settings['gateway_url'],
+            'github_repo' => $settings['github_repo'],
             'csrf_token' => $service->getOrCreateCsrfToken(),
             'save_account_url' => $this->di['url']->adminLink('pakpay/account/save'),
         ]);

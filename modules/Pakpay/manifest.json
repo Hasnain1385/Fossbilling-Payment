@@ -2,7 +2,7 @@
   "id": "pakpay",
   "type": "mod",
   "name": "PakPay",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Pakistani Bank Transfer, Mobile Wallet & QR Payment Gateway (Raast, Meezan, Easypaisa, JazzCash, SadaPay, NayaPay) with static/dynamic QR codes, partial payment & downgrade support, WhatsApp/Discord buttons, manual admin verification, and in-place GitHub updates.",
   "author": "Nain Digital Services (Hasnain1385)",
   "author_url": "https://github.com/Hasnain1385",

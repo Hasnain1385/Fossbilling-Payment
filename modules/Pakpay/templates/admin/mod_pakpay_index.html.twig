@@ -16,6 +16,7 @@
      data-api-acc-list="{{ 'pakpay/account_list'|api_url }}"
      data-api-acc-toggle="{{ 'pakpay/account_toggle'|api_url }}"
      data-api-acc-delete="{{ 'pakpay/account_delete'|api_url }}"
+     data-api-settings-save="{{ 'pakpay/settings_save'|api_url }}"
      data-api-upd-check="{{ 'pakpay/updates_check'|api_url }}"
      data-api-upd-apply="{{ 'pakpay/updates_apply'|api_url }}">
 
@@ -78,6 +79,9 @@
                     <a class="nav-link {{ tab == 'accounts' ? 'active' : '' }}" href="#pp-tab-acc" data-bs-toggle="tab" role="tab">{{ 'Bank Accounts'|trans }}</a>
                 </li>
                 <li class="nav-item">
+                    <a class="nav-link {{ tab == 'settings' ? 'active' : '' }}" href="#pp-tab-set" data-bs-toggle="tab" role="tab">{{ 'Settings'|trans }}</a>
+                </li>
+                <li class="nav-item">
                     <a class="nav-link {{ tab == 'updates' ? 'active' : '' }}" href="#pp-tab-upd" data-bs-toggle="tab" role="tab">{{ 'Updates'|trans }}</a>
                 </li>
             </ul>
@@ -129,9 +133,58 @@
                 </div>
             </div>
 
-            <!-- TAB 3: GITHUB UPDATES -->
+            <!-- TAB 3: GATEWAY SETTINGS -->
+            <div class="tab-pane {{ tab == 'settings' ? 'active show' : '' }}" id="pp-tab-set" role="tabpanel">
+                <div class="p-4">
+                    <form id="ppSettingsForm">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="ppIdxTitle">{{ 'Gateway Display Name'|trans }}</label>
+                                <input type="text" class="form-control" id="ppIdxTitle" name="gateway_title" maxlength="120" value="{{ settings.gateway_title }}" placeholder="Bank Transfer / Mobile Wallet &amp; QR">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="ppIdxWa">{{ 'Support WhatsApp Number'|trans }}</label>
+                                <input type="text" class="form-control" id="ppIdxWa" name="whatsapp_number" maxlength="40" value="{{ settings.whatsapp_number }}" placeholder="+923001234567">
+                                <div class="form-text">{{ 'Leave empty to hide WhatsApp buttons.'|trans }}</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="ppIdxDiscord">{{ 'Discord Server Invite Link'|trans }}</label>
+                                <input type="url" class="form-control" id="ppIdxDiscord" name="discord_invite" maxlength="300" value="{{ settings.discord_invite }}" placeholder="https://discord.gg/yourserver">
+                                <div class="form-text">{{ 'Leave empty to hide Discord button.'|trans }}</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="ppIdxRepo">{{ 'GitHub Repository (Updates)'|trans }}</label>
+                                <input type="text" class="form-control font-monospace" id="ppIdxRepo" name="github_repo" maxlength="120" value="{{ settings.github_repo }}" placeholder="Hasnain1385/Fossbilling-Payment">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label" for="ppIdxNotice">{{ 'Checkout Payment Notice'|trans }}</label>
+                                <textarea class="form-control" id="ppIdxNotice" name="custom_notice" rows="3" maxlength="1000" placeholder="Please transfer the exact amount and submit your TRX ID below.">{{ settings.custom_notice }}</textarea>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label d-block">{{ 'Require Screenshot Receipt Upload'|trans }}</label>
+                                <div class="d-flex flex-wrap gap-3">
+                                    <label class="form-check">
+                                        <input class="form-check-input" type="radio" name="require_proof_image" value="1"{% if settings.require_proof_image == '1' %} checked{% endif %}>
+                                        <span class="form-check-label">{{ 'Yes — Require receipt upload'|trans }}</span>
+                                    </label>
+                                    <label class="form-check">
+                                        <input class="form-check-input" type="radio" name="require_proof_image" value="0"{% if settings.require_proof_image == '0' %} checked{% endif %}>
+                                        <span class="form-check-label">{{ 'No — Optional'|trans }}</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-4 d-flex gap-2 align-items-center">
+                            <button type="submit" class="btn btn-primary" id="ppSaveSettingsBtn" {% if not gateway_installed %}disabled{% endif %}>{{ 'Save Settings'|trans }}</button>
+                            <a href="{{ gateway_url }}" class="btn btn-outline-secondary">{{ 'Open Gateway Page'|trans }}</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- TAB 4: GITHUB UPDATES -->
             <div class="tab-pane {{ tab == 'updates' ? 'active show' : '' }}" id="pp-tab-upd" role="tabpanel">
-                <div class="p-4" style="max-width: 640px;">
+                <div class="p-4">
                     <h4 class="mb-1">{{ 'In-Place GitHub Updates'|trans }}</h4>
                     <p class="text-muted small mb-3">
                         {% if github_repo %}
@@ -335,6 +388,7 @@ document.addEventListener('DOMContentLoaded', function () {
         accList: app.getAttribute('data-api-acc-list'),
         accToggle: app.getAttribute('data-api-acc-toggle'),
         accDelete: app.getAttribute('data-api-acc-delete'),
+        settingsSave: app.getAttribute('data-api-settings-save'),
         updCheck: app.getAttribute('data-api-upd-check'),
         updApply: app.getAttribute('data-api-upd-apply'),
     };
@@ -705,6 +759,28 @@ document.addEventListener('DOMContentLoaded', function () {
         })
         .catch(function (err) { notify(err.message, 'danger'); });
     });
+
+    // Settings form save
+    var settingsForm = document.getElementById('ppSettingsForm');
+    if (settingsForm) {
+        settingsForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var saveBtn = document.getElementById('ppSaveSettingsBtn');
+            var fd = new FormData(settingsForm);
+            var payload = {};
+            fd.forEach(function (val, key) { payload[key] = val; });
+            if (saveBtn) saveBtn.disabled = true;
+            apiPost(urls.settingsSave, payload)
+                .then(function () {
+                    if (saveBtn) saveBtn.disabled = false;
+                    notify('PakPay settings saved.', 'success');
+                })
+                .catch(function (err) {
+                    if (saveBtn) saveBtn.disabled = false;
+                    notify(err.message, 'danger');
+                });
+        });
+    }
 
     // Updates check & apply
     var checkBtn = document.getElementById('ppCheckUpdateBtn');

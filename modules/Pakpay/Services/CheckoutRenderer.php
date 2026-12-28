@@ -78,7 +78,7 @@ class CheckoutRenderer
 
         ob_start();
         ?>
-<div class="mx-auto" style="max-width: 720px;" id="ppCheckoutRoot"
+<div class="w-100" id="ppCheckoutRoot"
      data-status-url="<?= $statusUrl ?>"
      data-csrf="<?= $csrfToken ?>"
      data-pending="<?= $isPendingVerif ? '1' : '0' ?>">

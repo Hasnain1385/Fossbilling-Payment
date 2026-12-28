@@ -107,7 +107,7 @@ namespace {
     assertTrue(is_array($manifest), 'manifest.json is valid JSON');
     assertSame('pakpay', $manifest['id'] ?? null, 'manifest id is pakpay');
     assertSame('mod', $manifest['type'] ?? null, 'manifest type is mod (FOSSBilling 0.8.9)');
-    assertSame('1.0.2', $manifest['version'] ?? null, 'manifest version is 1.0.2');
+    assertSame('1.0.3', $manifest['version'] ?? null, 'manifest version is 1.0.3');
     assertSame('icon.svg', $manifest['icon_url'] ?? null, 'manifest icon_url is local icon.svg');
 
     // 3. QR Code Service
