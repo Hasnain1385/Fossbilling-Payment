@@ -2,6 +2,12 @@
 
 All notable changes to **PakPay for FOSSBilling** will be documented in this file.
 
+## [1.0.8] - 2026-12-28
+
+### Added
+- Automatically updates FOSSBilling `invoice.status` from `unpaid` to `pending_verification` when a customer submits payment proof.
+- Automatically reverts `pending_verification` back to `unpaid` when no pending proofs remain (after decline, flag, or partial approval), while full approval transitions the invoice to `paid`. Paid, canceled, and refunded invoices are never overwritten.
+
 ## [1.0.7] - 2026-12-28
 
 ### Fixed

@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Request;
 
 class Service implements InjectionAwareInterface
 {
-    public const VERSION = '1.0.7';
+    public const VERSION = '1.0.8';
     public const GATEWAY_CODE = 'PakPay';
 
     public const STATUS_PENDING_PAYMENT = 'pending_payment';
@@ -1261,7 +1261,62 @@ class Service implements InjectionAwareInterface
             throw $e;
         }
 
+        $this->syncInvoiceStatus($invoiceId);
+
         return $this->getTransaction($txId) ?? [];
+    }
+
+    /**
+     * Synchronize core FOSSBilling invoice.status with PakPay pending verification state.
+     * - Sets 'pending_verification' when an unpaid invoice has at least one pending proof.
+     * - Reverts 'pending_verification' back to 'unpaid' when no pending proofs remain
+     *   (e.g. declined, flagged, or partially approved).
+     * - Never modifies paid, canceled, or refunded invoices.
+     */
+    public function syncInvoiceStatus(int $invoiceId): void
+    {
+        $invoice = $this->di['db']->findOne('Invoice', 'id = ?', [$invoiceId]);
+        if (!$invoice instanceof \Model_Invoice) {
+            return;
+        }
+
+        $current = strtolower((string) $invoice->status);
+        if (in_array($current, [\Model_Invoice::STATUS_PAID, \Model_Invoice::STATUS_CANCELED, \Model_Invoice::STATUS_REFUNDED], true)) {
+            return;
+        }
+
+        $pendingCount = (int) $this->fetchScalar(
+            "SELECT COUNT(*) FROM `pakpay_transactions` WHERE `invoice_id` = ? AND `status` IN ('pending_verification', 'pending', 'under_review')",
+            [$invoiceId]
+        );
+
+        $targetStatus = self::resolveInvoiceStatus($current, $pendingCount);
+        if ($targetStatus !== $current) {
+            $invoice->status = $targetStatus;
+            $invoice->updated_at = date('Y-m-d H:i:s');
+            $this->di['db']->store($invoice);
+        }
+    }
+
+    /**
+     * Compute target invoice.status from current status and pending proof count.
+     */
+    public static function resolveInvoiceStatus(string $currentStatus, int $pendingCount): string
+    {
+        $current = strtolower(trim($currentStatus));
+        if (in_array($current, ['paid', 'canceled', 'refunded'], true)) {
+            return $current;
+        }
+
+        if ($pendingCount > 0 && $current === 'unpaid') {
+            return self::STATUS_PENDING_VERIFICATION;
+        }
+
+        if ($pendingCount <= 0 && $current === self::STATUS_PENDING_VERIFICATION) {
+            return 'unpaid';
+        }
+
+        return $current;
     }
 
     /**
@@ -1447,6 +1502,10 @@ class Service implements InjectionAwareInterface
             'updated_at' => $now,
         ], ['id' => $id]);
 
+        if ($isPartial) {
+            $this->syncInvoiceStatus($invoiceId);
+        }
+
         $freshInvoice = $this->di['db']->findOne('Invoice', 'id = ?', [$invoiceId]);
         $after = $freshInvoice instanceof \Model_Invoice
             ? $this->calculateInvoiceBreakdown($freshInvoice)
@@ -1513,6 +1572,8 @@ class Service implements InjectionAwareInterface
             'updated_at' => $now,
         ], ['id' => $id]);
 
+        $this->syncInvoiceStatus((int) $tx['invoice_id']);
+
         return $this->getTransaction($id) ?? [];
     }
 
@@ -1543,6 +1604,8 @@ class Service implements InjectionAwareInterface
             'reviewed_at' => $now,
             'updated_at' => $now,
         ], ['id' => $id]);
+
+        $this->syncInvoiceStatus((int) $tx['invoice_id']);
 
         return $this->getTransaction($id) ?? [];
     }

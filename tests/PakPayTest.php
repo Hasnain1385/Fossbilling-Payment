@@ -107,7 +107,7 @@ namespace {
     assertTrue(is_array($manifest), 'manifest.json is valid JSON');
     assertSame('pakpay', $manifest['id'] ?? null, 'manifest id is pakpay');
     assertSame('mod', $manifest['type'] ?? null, 'manifest type is mod (FOSSBilling 0.8.9)');
-    assertSame('1.0.7', $manifest['version'] ?? null, 'manifest version is 1.0.7');
+    assertSame('1.0.8', $manifest['version'] ?? null, 'manifest version is 1.0.8');
     assertSame('icon.svg', $manifest['icon_url'] ?? null, 'manifest icon_url is local icon.svg');
 
     // 3. QR Code Service
@@ -141,6 +141,12 @@ namespace {
     assertSame('Verified (Partial)', Service::getStatusLabel('verified', true), 'partial verified status label');
     assertSame('Pending Verification', Service::getStatusLabel('pending_verification', false), 'pending status label');
     assertSame('Action Required', Service::getStatusLabel('flagged', false), 'flagged status label');
+    assertSame('pending_verification', Service::resolveInvoiceStatus('unpaid', 1), 'unpaid invoice switches to pending_verification when proof submitted');
+    assertSame('unpaid', Service::resolveInvoiceStatus('pending_verification', 0), 'pending_verification invoice reverts to unpaid when no pending proofs remain');
+    assertSame('pending_verification', Service::resolveInvoiceStatus('pending_verification', 1), 'pending_verification stays while another proof is pending');
+    assertSame('paid', Service::resolveInvoiceStatus('paid', 1), 'paid invoice status is never overwritten');
+    assertSame('canceled', Service::resolveInvoiceStatus('canceled', 1), 'canceled invoice status is never overwritten');
+    assertSame('refunded', Service::resolveInvoiceStatus('refunded', 0), 'refunded invoice status is never overwritten');
 
     // 5. GitHub Updater Security
     echo "\n5. GithubUpdateService Validation\n";

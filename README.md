@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Hasnain1385/Fossbilling-Payment/releases"><img src="https://img.shields.io/badge/version-1.0.7-10b981?style=flat-square" alt="Version 1.0.7"></a>
+  <a href="https://github.com/Hasnain1385/Fossbilling-Payment/releases"><img src="https://img.shields.io/badge/version-1.0.8-10b981?style=flat-square" alt="Version 1.0.8"></a>
   <img src="https://img.shields.io/badge/FOSSBilling-0.8.x-2563eb?style=flat-square" alt="FOSSBilling 0.8.x">
   <img src="https://img.shields.io/badge/PHP-8.2%2B-777bb4?style=flat-square" alt="PHP 8.2+">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-slate?style=flat-square" alt="MIT License"></a>
