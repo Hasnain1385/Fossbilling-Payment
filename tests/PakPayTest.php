@@ -107,7 +107,7 @@ namespace {
     assertTrue(is_array($manifest), 'manifest.json is valid JSON');
     assertSame('pakpay', $manifest['id'] ?? null, 'manifest id is pakpay');
     assertSame('mod', $manifest['type'] ?? null, 'manifest type is mod (FOSSBilling 0.8.9)');
-    assertSame('1.0.3', $manifest['version'] ?? null, 'manifest version is 1.0.3');
+    assertSame('1.0.4', $manifest['version'] ?? null, 'manifest version is 1.0.4');
     assertSame('icon.svg', $manifest['icon_url'] ?? null, 'manifest icon_url is local icon.svg');
 
     // 3. QR Code Service
@@ -249,6 +249,8 @@ namespace {
     assertTrue(is_file($root . '/library/Payment/Adapter/PakPay/logo.png'), 'gateway logo.png exists');
     assertTrue(is_file($root . '/library/Payment/Adapter/PakPay/qrcode.min.js'), 'local qrcode.min.js exists');
     assertTrue(is_file($root . '/modules/Pakpay/icon.svg'), 'module icon.svg exists');
+    $iconSvg = (string) file_get_contents($root . '/modules/Pakpay/icon.svg');
+    assertTrue(str_contains($iconSvg, 'viewBox="0 0 24 24"') && !preg_match('/\b(width|height)="\d{2,}"/', $iconSvg), 'module icon.svg scales cleanly inside 24x24 container');
     assertTrue(is_file($root . '/modules/Pakpay/templates/admin/mod_pakpay_index.html.twig'), 'admin Twig template exists');
 
     echo "\n=== Results: {$passed} passed, {$failed} failed ===\n";

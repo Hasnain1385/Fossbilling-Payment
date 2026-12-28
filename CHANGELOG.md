@@ -2,6 +2,11 @@
 
 All notable changes to **PakPay for FOSSBilling** will be documented in this file.
 
+## [1.0.4] - 2026-12-28
+
+### Fixed
+- Replaced `modules/Pakpay/icon.svg` (which had fixed `width="512" height="512"`) with a clean `viewBox="0 0 24 24"` monochrome `currentColor` bank icon so it scales properly inside FOSSBilling's `24x24` Extensions list container.
+
 ## [1.0.3] - 2026-12-28
 
 ### Added

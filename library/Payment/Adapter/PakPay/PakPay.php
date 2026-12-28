@@ -9,7 +9,7 @@ declare(strict_types=1);
  */
 class Payment_Adapter_PakPay
 {
-    public const VERSION = '1.0.3';
+    public const VERSION = '1.0.4';
     public const GATEWAY_CODE = 'PakPay';
 
     protected ?\Pimple\Container $di = null;
