@@ -2,6 +2,12 @@
 
 All notable changes to **PakPay for FOSSBilling** will be documented in this file.
 
+## [1.0.7] - 2026-12-28
+
+### Fixed
+- Replaced removed `|alink` Twig filter in `mod_pakpay_settings.html.twig` with FOSSBilling `0.8.9`'s `|url(query: ...)` filter.
+- Added `/extension/settings/pakpay` route in `Controller\Admin` redirecting cleanly to `/admin/pakpay?tab=settings` so the Extensions gear icon always opens PakPay setup cleanly without a 404.
+
 ## [1.0.6] - 2026-12-28
 
 ### Fixed

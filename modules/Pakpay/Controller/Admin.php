@@ -52,8 +52,20 @@ class Admin implements InjectionAwareInterface
         $app->get('/pakpay', 'get_index', [], static::class);
         $app->get('/pakpay/', 'get_index', [], static::class);
         $app->get('/pakpay/index', 'get_index', [], static::class);
+        $app->get('/extension/settings/pakpay', 'get_extension_settings', [], static::class);
         $app->get('/pakpay/receipt/:id', 'get_receipt', ['id' => '[0-9]+'], static::class);
         $app->post('/pakpay/account/save', 'post_account_save', [], static::class);
+    }
+
+    /**
+     * Redirect Extensions -> Overview gear link (/admin/extension/settings/pakpay)
+     * directly to the unified PakPay hub (/admin/pakpay?tab=settings).
+     */
+    public function get_extension_settings(\Box_App $app): Response
+    {
+        $this->di['is_admin_logged'];
+
+        return $app->redirect('pakpay?tab=settings');
     }
 
     public function get_index(\Box_App $app): string
