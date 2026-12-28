@@ -1,0 +1,16 @@
+# Dependencies & runtime artifacts
+/vendor/
+/modules/Pakpay/vendor/
+/data/
+.env
+*.log
+*.zip
+.phpunit.cache
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo

@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes to **PakPay for FOSSBilling** will be documented in this file.
+
+## [1.0.0] - 2026-12-28
+
+### Added
+- Native **FOSSBilling 0.8.x** payment gateway adapter (`library/Payment/Adapter/PakPay/PakPay.php`) with `requiresManualApproval()` and `approveTransaction()` support.
+- Dedicated **PakPay** module (`modules/Pakpay/`) with Doctrine DBAL auto-migrations (`pakpay_accounts` and `pakpay_transactions`) and 3 inactive Pakistani starter templates (Meezan Bank / Raast P2P, Easypaisa, JazzCash).
+- Static scanned QR image uploads (stored under `data/pakpay/qrcodes/` and streamed via `/pakpay/qr/:id`) and external `https://` QR URL support.
+- Dynamic QR payload support (`{amount}`, `{invoice_id}`) with offline client-side SVG rendering via bundled MIT `qrcode.min.js` (and optional `chillerlan/php-qrcode` / `endroid/qr-code`).
+- Minimal light/dark-aware checkout UI with invoice summary, pre/post-payment WhatsApp & Discord support buttons, collapsible bank accordion, 1-click copy, QR lightbox, payment history, AJAX proof submission, and 5-second live polling.
+- Full **partial payment & downgrade adjustment** support integrated with FOSSBilling's `Transaction::STATUS_PROCESSED` and `Invoice\Service::approveOfflineTransaction()`.
+- Native Tabler/Bootstrap 5 admin hub under **Invoices → PakPay** with **Verifications**, **Bank Accounts**, and **Updates** tabs, status filtering, search, receipt preview modal, and editable approval amount.
+- Safe in-place **GitHub updater** (`owner/repo` validation, TLS verification, Zip Slip protection, symlink skipping, preserves `data/pakpay/` uploads).
+- Security hardening across SQL, XSS/URI handling, attribute escaping, MIME + magic-byte upload checks, `.htaccess` script blocking, CSRF validation, and duplicate TRX protection.
+- Standalone automated verification suite (`tests/PakPayTest.php` — 57 assertions).

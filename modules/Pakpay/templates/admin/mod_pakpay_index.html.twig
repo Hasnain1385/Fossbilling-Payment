@@ -1,0 +1,763 @@
+{% extends request.ajax ? 'layout_blank.html.twig' : 'layout_default.html.twig' %}
+
+{% set active_menu = 'invoice' %}
+
+{% block meta_title %}{{ 'PakPay'|trans }}{% endblock %}
+
+{% block content %}
+<div id="pakpayAdminApp"
+     data-csrf="{{ csrf_token }}"
+     data-save-account-url="{{ save_account_url }}"
+     data-api-tx-list="{{ 'pakpay/transaction_list'|api_url }}"
+     data-api-tx-get="{{ 'pakpay/transaction_get'|api_url }}"
+     data-api-tx-approve="{{ 'pakpay/transaction_approve'|api_url }}"
+     data-api-tx-decline="{{ 'pakpay/transaction_decline'|api_url }}"
+     data-api-tx-flag="{{ 'pakpay/transaction_flag'|api_url }}"
+     data-api-acc-list="{{ 'pakpay/account_list'|api_url }}"
+     data-api-acc-toggle="{{ 'pakpay/account_toggle'|api_url }}"
+     data-api-acc-delete="{{ 'pakpay/account_delete'|api_url }}"
+     data-api-upd-check="{{ 'pakpay/updates_check'|api_url }}"
+     data-api-upd-apply="{{ 'pakpay/updates_apply'|api_url }}">
+
+    <div class="card">
+        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <h3 class="card-title mb-0">{{ 'PakPay'|trans }} <span class="badge bg-secondary-lt ms-1">v{{ version }}</span></h3>
+                <p class="card-subtitle text-muted mb-0">{{ 'Bank accounts, QR codes, payment verifications, and updates.'|trans }}</p>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <a href="{{ gateway_url }}" class="btn btn-outline-secondary btn-sm">{{ 'Gateway Settings'|trans }}</a>
+                <button type="button" class="btn btn-primary btn-sm" id="ppAddAccountBtn">{{ 'Add Account'|trans }}</button>
+            </div>
+        </div>
+
+        {% if not gateway_installed or not gateway_enabled %}
+            <div class="alert alert-warning rounded-0 mb-0 border-start-0 border-end-0">
+                {% if not gateway_installed %}
+                    {{ 'The PakPay payment gateway adapter is not installed yet. Go to Gateway Settings to install and enable it.'|trans }}
+                {% else %}
+                    {{ 'The PakPay payment gateway is installed but disabled. Enable it in Gateway Settings to show it at checkout.'|trans }}
+                {% endif %}
+            </div>
+        {% endif %}
+
+        <div id="ppAdminAlert" class="alert rounded-0 mb-0 border-start-0 border-end-0 d-none" role="alert"></div>
+
+        <!-- Summary Strip -->
+        <div class="card-body border-bottom py-3">
+            <div class="row g-3 text-center text-sm-start">
+                <div class="col-6 col-md-3">
+                    <div class="text-muted small text-uppercase fw-semibold">{{ 'Pending'|trans }}</div>
+                    <div class="h2 mb-0 {{ metrics.pending_count > 0 ? 'text-warning' : '' }}" id="ppMetricPending">{{ metrics.pending_count }}</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="text-muted small text-uppercase fw-semibold">{{ 'Verified Volume'|trans }}</div>
+                    <div class="h2 mb-0 text-success" id="ppMetricVolume">{{ metrics.verified_currency }} {{ metrics.verified_total_formatted }}</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="text-muted small text-uppercase fw-semibold">{{ 'Verified'|trans }}</div>
+                    <div class="h2 mb-0" id="ppMetricVerified">{{ metrics.verified_count }}</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="text-muted small text-uppercase fw-semibold">{{ 'Total'|trans }}</div>
+                    <div class="h2 mb-0 text-muted" id="ppMetricTotal">{{ metrics.total_count }}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="card-header bg-transparent pt-2 pb-0 border-bottom">
+            <ul class="nav nav-tabs card-header-tabs" role="tablist">
+                <li class="nav-item">
+                    <a class="nav-link {{ tab == 'transactions' ? 'active' : '' }}" href="#pp-tab-tx" data-bs-toggle="tab" role="tab">
+                        {{ 'Verifications'|trans }}
+                        <span class="badge bg-warning-lt ms-1 {{ metrics.pending_count > 0 ? '' : 'd-none' }}" id="ppTabPendingBadge">{{ metrics.pending_count }}</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {{ tab == 'accounts' ? 'active' : '' }}" href="#pp-tab-acc" data-bs-toggle="tab" role="tab">{{ 'Bank Accounts'|trans }}</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {{ tab == 'updates' ? 'active' : '' }}" href="#pp-tab-upd" data-bs-toggle="tab" role="tab">{{ 'Updates'|trans }}</a>
+                </li>
+            </ul>
+        </div>
+
+        <div class="tab-content">
+            <!-- TAB 1: VERIFICATIONS -->
+            <div class="tab-pane {{ tab == 'transactions' ? 'active show' : '' }}" id="pp-tab-tx" role="tabpanel">
+                <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="btn-group btn-group-sm" role="group" id="ppStatusFilter">
+                        <button type="button" class="btn {{ current_status == 'all' ? 'btn-primary' : 'btn-outline-secondary' }}" data-status="all">{{ 'All'|trans }}</button>
+                        <button type="button" class="btn {{ current_status == 'pending' ? 'btn-primary' : 'btn-outline-secondary' }}" data-status="pending">{{ 'Pending'|trans }}</button>
+                        <button type="button" class="btn {{ current_status == 'verified' ? 'btn-primary' : 'btn-outline-secondary' }}" data-status="verified">{{ 'Verified'|trans }}</button>
+                        <button type="button" class="btn {{ current_status == 'declined' ? 'btn-primary' : 'btn-outline-secondary' }}" data-status="declined">{{ 'Declined'|trans }}</button>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="text" class="form-control form-control-sm" id="ppTxSearch" value="{{ search }}" placeholder="{{ 'Invoice, TRX, sender...'|trans }}" style="width: 210px;">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="ppRefreshTxBtn">{{ 'Refresh'|trans }}</button>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-vcenter card-table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>{{ 'Invoice'|trans }}</th>
+                                <th>{{ 'Account / Sender'|trans }}</th>
+                                <th>{{ 'Amount'|trans }}</th>
+                                <th>{{ 'TRX ID'|trans }}</th>
+                                <th>{{ 'Status'|trans }}</th>
+                                <th class="text-end">{{ 'Actions'|trans }}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ppTxTableBody">
+                            <tr>
+                                <td colspan="6" class="text-center text-muted py-4">{{ 'Loading submissions...'|trans }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 2: BANK ACCOUNTS -->
+            <div class="tab-pane {{ tab == 'accounts' ? 'active show' : '' }}" id="pp-tab-acc" role="tabpanel">
+                <div class="p-3">
+                    <div class="row g-3" id="ppAccountsGrid">
+                        <div class="col-12 text-center text-muted py-4">{{ 'Loading accounts...'|trans }}</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: GITHUB UPDATES -->
+            <div class="tab-pane {{ tab == 'updates' ? 'active show' : '' }}" id="pp-tab-upd" role="tabpanel">
+                <div class="p-4" style="max-width: 640px;">
+                    <h4 class="mb-1">{{ 'In-Place GitHub Updates'|trans }}</h4>
+                    <p class="text-muted small mb-3">
+                        {% if github_repo %}
+                            {{ 'Configured repository:'|trans }} <code>{{ github_repo }}</code>
+                        {% else %}
+                            {{ 'No GitHub repository configured. Set owner/repo in Gateway Settings to enable updates.'|trans }}
+                        {% endif %}
+                    </p>
+                    <div class="d-flex gap-2 mb-3">
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="ppCheckUpdateBtn">{{ 'Check for Updates'|trans }}</button>
+                        <button type="button" class="btn btn-primary btn-sm d-none" id="ppApplyUpdateBtn">{{ 'Apply Update In-Place'|trans }}</button>
+                    </div>
+                    <div id="ppUpdateResult" class="text-muted small"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Approve / Partial Payment -->
+<div class="modal modal-blur fade" id="ppApproveModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">{{ 'Approve Payment'|trans }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="ppApproveTxId">
+                <div class="small text-muted mb-2" id="ppApproveMeta"></div>
+                <div class="mb-3">
+                    <label class="form-label" for="ppApproveAmount">{{ 'Verified Amount'|trans }}</label>
+                    <input type="number" step="0.01" min="0.01" class="form-control" id="ppApproveAmount">
+                    <div class="form-text">{{ 'Leave full amount or adjust for partial / downgrade.'|trans }}</div>
+                </div>
+                <div class="mb-0">
+                    <label class="form-label" for="ppApproveNote">{{ 'Admin Note (Optional)'|trans }}</label>
+                    <input type="text" class="form-control" id="ppApproveNote" maxlength="500">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-link link-secondary me-auto" data-bs-dismiss="modal">{{ 'Cancel'|trans }}</button>
+                <button type="button" class="btn btn-success" id="ppConfirmApproveBtn">{{ 'Confirm Approve'|trans }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Decline -->
+<div class="modal modal-blur fade" id="ppDeclineModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">{{ 'Decline Payment'|trans }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="ppDeclineTxId">
+                <label class="form-label" for="ppDeclineReason">{{ 'Reason'|trans }}</label>
+                <textarea class="form-control" id="ppDeclineReason" rows="3" maxlength="500" placeholder="{{ 'Transaction not found in statement.'|trans }}"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-link link-secondary me-auto" data-bs-dismiss="modal">{{ 'Cancel'|trans }}</button>
+                <button type="button" class="btn btn-danger" id="ppConfirmDeclineBtn">{{ 'Decline'|trans }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Flag / Action Required -->
+<div class="modal modal-blur fade" id="ppFlagModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">{{ 'Flag Submission'|trans }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="ppFlagTxId">
+                <label class="form-label" for="ppFlagNote">{{ 'Message for Customer'|trans }}</label>
+                <textarea class="form-control" id="ppFlagNote" rows="3" maxlength="500" placeholder="{{ 'Please upload a clearer receipt.'|trans }}"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-link link-secondary me-auto" data-bs-dismiss="modal">{{ 'Cancel'|trans }}</button>
+                <button type="button" class="btn btn-info" id="ppConfirmFlagBtn">{{ 'Save Note'|trans }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Receipt & Details Preview -->
+<div class="modal modal-blur fade" id="ppDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="ppDetailTitle">{{ 'Payment Details'|trans }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="ppDetailBody"></div>
+            <div class="modal-footer">
+                <a href="#" class="btn btn-outline-secondary d-none" id="ppDetailDownloadBtn" target="_blank" rel="noopener noreferrer">{{ 'Download Receipt'|trans }}</a>
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">{{ 'Close'|trans }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Add / Edit Bank Account -->
+<div class="modal modal-blur fade" id="ppAccountModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="ppAccountForm" enctype="multipart/form-data">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="ppAccountModalTitle">{{ 'Add Bank Account'|trans }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="CSRFToken" value="{{ csrf_token }}">
+                    <input type="hidden" name="id" id="ppAccId" value="0">
+                    <div class="row g-2 mb-2">
+                        <div class="col-sm-8">
+                            <label class="form-label" for="ppAccName">{{ 'Account / Bank Name *'|trans }}</label>
+                            <input type="text" class="form-control" name="name" id="ppAccName" required maxlength="120" placeholder="Meezan Bank / Raast">
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="form-label" for="ppAccBadge">{{ 'Badge'|trans }}</label>
+                            <input type="text" class="form-control" name="badge" id="ppAccBadge" maxlength="60" placeholder="Instant">
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="ppAccTitle">{{ 'Account Title *'|trans }}</label>
+                        <input type="text" class="form-control" name="account_title" id="ppAccTitle" required maxlength="160">
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-sm-8">
+                            <label class="form-label" for="ppAccNumber">{{ 'Account / IBAN / Raast ID *'|trans }}</label>
+                            <input type="text" class="form-control font-monospace" name="account_number" id="ppAccNumber" required maxlength="120">
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="form-label" for="ppAccCurrency">{{ 'Currency'|trans }}</label>
+                            <input type="text" class="form-control" name="currency" id="ppAccCurrency" maxlength="10" value="PKR" placeholder="PKR or ALL">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-sm-8">
+                            <label class="form-label" for="ppAccRouting">{{ 'Bank / Branch / Code'|trans }}</label>
+                            <input type="text" class="form-control" name="routing_code" id="ppAccRouting" maxlength="120">
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="form-label" for="ppAccSort">{{ 'Sort Order'|trans }}</label>
+                            <input type="number" class="form-control" name="sort_order" id="ppAccSort" value="0">
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="ppAccQrFile">{{ 'Upload Static QR Image'|trans }}</label>
+                        <input type="file" class="form-control" name="qr_image_file" id="ppAccQrFile" accept="image/jpeg,image/png,image/webp,image/gif">
+                        <div class="form-check mt-1 d-none" id="ppRemoveQrWrap">
+                            <input class="form-check-input" type="checkbox" name="remove_qr_file" value="1" id="ppAccRemoveQr">
+                            <label class="form-check-label small" for="ppAccRemoveQr">{{ 'Remove current uploaded QR image'|trans }}</label>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="ppAccQrUrl">{{ 'Or Static QR Image URL'|trans }}</label>
+                        <input type="url" class="form-control" name="qr_image_url" id="ppAccQrUrl" maxlength="500" placeholder="https://...">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="ppAccQrPayload">{{ 'Dynamic QR Payload (Optional)'|trans }}</label>
+                        <textarea class="form-control font-monospace" name="qr_payload" id="ppAccQrPayload" rows="2" maxlength="5000" placeholder="Supports {amount} and {invoice_id}"></textarea>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="ppAccInstr">{{ 'Instructions (Optional)'|trans }}</label>
+                        <textarea class="form-control" name="instructions" id="ppAccInstr" rows="2" maxlength="1000"></textarea>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="is_active" value="1" id="ppAccActive" checked>
+                        <label class="form-check-label" for="ppAccActive">{{ 'Active and visible at checkout'|trans }}</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-link link-secondary me-auto" data-bs-dismiss="modal">{{ 'Cancel'|trans }}</button>
+                    <button type="submit" class="btn btn-primary" id="ppSaveAccountBtn">{{ 'Save Account'|trans }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var app = document.getElementById('pakpayAdminApp');
+    if (!app) return;
+
+    var csrf = app.getAttribute('data-csrf') || '';
+    var urls = {
+        saveAcc: app.getAttribute('data-save-account-url'),
+        txList: app.getAttribute('data-api-tx-list'),
+        txGet: app.getAttribute('data-api-tx-get'),
+        txApprove: app.getAttribute('data-api-tx-approve'),
+        txDecline: app.getAttribute('data-api-tx-decline'),
+        txFlag: app.getAttribute('data-api-tx-flag'),
+        accList: app.getAttribute('data-api-acc-list'),
+        accToggle: app.getAttribute('data-api-acc-toggle'),
+        accDelete: app.getAttribute('data-api-acc-delete'),
+        updCheck: app.getAttribute('data-api-upd-check'),
+        updApply: app.getAttribute('data-api-upd-apply'),
+    };
+
+    var txMap = new Map();
+    var accMap = new Map();
+    var currentStatus = {{ current_status_json|raw }};
+
+    var alertBox = document.getElementById('ppAdminAlert');
+    function notify(msg, type) {
+        if (!alertBox) return;
+        alertBox.textContent = msg;
+        alertBox.className = 'alert rounded-0 mb-0 border-start-0 border-end-0 alert-' + (type || 'success');
+        setTimeout(function () { alertBox.classList.add('d-none'); }, 5000);
+    }
+
+    function escapeText(v) {
+        return String(v == null ? '' : v)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function safeUrl(v) {
+        var s = String(v == null ? '' : v).trim();
+        if (/^https?:\/\//i.test(s) || (s.startsWith('/') && !s.startsWith('//'))) {
+            return s;
+        }
+        return '#';
+    }
+
+    function getModal(id) {
+        var el = document.getElementById(id);
+        if (!el || typeof bootstrap === 'undefined') return null;
+        return bootstrap.Modal.getOrCreateInstance(el);
+    }
+
+    function apiPost(url, data) {
+        var payload = Object.assign({}, data || {}, { CSRFToken: csrf });
+        return fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrf
+            },
+            body: JSON.stringify(payload)
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (json) {
+            if (json.error) {
+                throw new Error(json.error.message || 'Request failed.');
+            }
+            return json.result;
+        });
+    }
+
+    function updateMetrics(m) {
+        if (!m) return;
+        var p = document.getElementById('ppMetricPending');
+        var v = document.getElementById('ppMetricVolume');
+        var vc = document.getElementById('ppMetricVerified');
+        var tc = document.getElementById('ppMetricTotal');
+        var badge = document.getElementById('ppTabPendingBadge');
+        if (p) {
+            p.textContent = String(m.pending_count);
+            p.className = 'h2 mb-0 ' + (m.pending_count > 0 ? 'text-warning' : '');
+        }
+        if (v) v.textContent = m.verified_currency + ' ' + m.verified_total_formatted;
+        if (vc) vc.textContent = String(m.verified_count);
+        if (tc) tc.textContent = String(m.total_count);
+        if (badge) {
+            badge.textContent = String(m.pending_count);
+            badge.classList.toggle('d-none', !(m.pending_count > 0));
+        }
+    }
+
+    function statusBadgeHtml(t) {
+        var cls = t.is_verified ? 'bg-success-lt' : (t.is_pending ? 'bg-warning-lt' : (t.is_declined ? 'bg-danger-lt' : 'bg-info-lt'));
+        return '<span class="badge ' + cls + '">' + escapeText(t.status_label) + '</span>';
+    }
+
+    function renderTransactions(list) {
+        var tbody = document.getElementById('ppTxTableBody');
+        if (!tbody) return;
+        txMap.clear();
+        if (!Array.isArray(list) || list.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No submissions found.</td></tr>';
+            return;
+        }
+        var html = '';
+        list.forEach(function (t) {
+            txMap.set(Number(t.id), t);
+            var remLine = '';
+            if (t.invoice_remaining !== null && t.invoice_remaining !== undefined && Number(t.invoice_remaining) > 0.01) {
+                remLine = '<div class="small text-muted">Due: ' + escapeText(t.currency) + ' ' + Number(t.invoice_remaining).toFixed(2) + '</div>';
+            }
+            var actions = '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="detail" data-id="' + Number(t.id) + '">View</button> ';
+            if (!t.is_verified) {
+                actions += '<button type="button" class="btn btn-sm btn-success" data-action="approve" data-id="' + Number(t.id) + '">Approve</button> ';
+                actions += '<button type="button" class="btn btn-sm btn-outline-info" data-action="flag" data-id="' + Number(t.id) + '">Flag</button> ';
+                if (!t.is_declined) {
+                    actions += '<button type="button" class="btn btn-sm btn-outline-danger" data-action="decline" data-id="' + Number(t.id) + '">Decline</button>';
+                }
+            }
+            html += '<tr>' +
+                '<td><a href="' + escapeText(safeUrl(t.invoice_url)) + '" class="fw-semibold">#' + escapeText(t.invoice_nr) + '</a><div class="small text-muted">' + escapeText(t.created_at) + '</div></td>' +
+                '<td><div class="fw-medium">' + escapeText(t.bank_account_name) + '</div><div class="small text-muted">' + escapeText(t.sender_name) + '</div></td>' +
+                '<td class="fw-semibold">' + escapeText(t.currency) + ' ' + escapeText(t.amount_formatted) + remLine + '</td>' +
+                '<td class="font-monospace small">' + escapeText(t.transaction_id) + '</td>' +
+                '<td>' + statusBadgeHtml(t) + '</td>' +
+                '<td class="text-end text-nowrap">' + actions + '</td>' +
+                '</tr>';
+        });
+        tbody.innerHTML = html;
+    }
+
+    function loadTransactions() {
+        var search = (document.getElementById('ppTxSearch') || {}).value || '';
+        apiPost(urls.txList, { status: currentStatus, search: search, limit: 100 })
+            .then(function (res) {
+                updateMetrics(res.metrics);
+                renderTransactions(res.transactions);
+            })
+            .catch(function (err) { notify(err.message, 'danger'); });
+    }
+
+    function renderAccounts(list) {
+        var grid = document.getElementById('ppAccountsGrid');
+        if (!grid) return;
+        accMap.clear();
+        if (!Array.isArray(list) || list.length === 0) {
+            grid.innerHTML = '<div class="col-12 text-center text-muted py-4">No bank accounts added yet.</div>';
+            return;
+        }
+        var html = '';
+        list.forEach(function (a) {
+            accMap.set(Number(a.id), a);
+            var qrHtml = '';
+            if (a.qr_preview_url) {
+                qrHtml = '<img src="' + escapeText(safeUrl(a.qr_preview_url)) + '" alt="QR" class="rounded border bg-white p-1" style="width:68px;height:68px;object-fit:contain;">';
+            }
+            html += '<div class="col-md-6 col-xl-4">' +
+                '<div class="card h-100 ' + (a.is_active ? '' : 'opacity-75') + '">' +
+                '<div class="card-body d-flex flex-column justify-content-between">' +
+                '<div>' +
+                '<div class="d-flex justify-content-between align-items-start gap-2 mb-2">' +
+                '<div><div class="fw-bold">' + escapeText(a.name) + '</div>' +
+                '<span class="badge bg-secondary-lt">' + escapeText(a.badge || 'Active') + '</span> ' +
+                '<span class="badge ' + (a.is_active ? 'bg-success-lt' : 'bg-secondary-lt') + '">' + (a.is_active ? 'Active' : 'Disabled') + '</span></div>' +
+                qrHtml +
+                '</div>' +
+                '<div class="small text-muted">' + escapeText(a.account_title) + '</div>' +
+                '<div class="font-monospace small fw-semibold mb-1">' + escapeText(a.account_number) + '</div>' +
+                '<div class="small text-muted">' + escapeText(a.currency) + (a.routing_code ? ' &middot; ' + escapeText(a.routing_code) : '') + '</div>' +
+                '</div>' +
+                '<div class="d-flex gap-1 mt-3 pt-2 border-top">' +
+                '<button type="button" class="btn btn-sm btn-outline-primary" data-acc-action="edit" data-id="' + Number(a.id) + '">Edit</button>' +
+                '<button type="button" class="btn btn-sm btn-outline-secondary" data-acc-action="toggle" data-id="' + Number(a.id) + '">' + (a.is_active ? 'Disable' : 'Enable') + '</button>' +
+                '<button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-acc-action="delete" data-id="' + Number(a.id) + '">Delete</button>' +
+                '</div></div></div></div>';
+        });
+        grid.innerHTML = html;
+    }
+
+    function loadAccounts() {
+        apiPost(urls.accList, {})
+            .then(function (list) { renderAccounts(list); })
+            .catch(function (err) { notify(err.message, 'danger'); });
+    }
+
+    // Status filter buttons
+    var filterBar = document.getElementById('ppStatusFilter');
+    if (filterBar) {
+        filterBar.addEventListener('click', function (e) {
+            var btn = e.target.closest('button[data-status]');
+            if (!btn) return;
+            currentStatus = btn.getAttribute('data-status') || 'all';
+            filterBar.querySelectorAll('button').forEach(function (b) {
+                b.className = 'btn ' + (b === btn ? 'btn-primary' : 'btn-outline-secondary');
+            });
+            loadTransactions();
+        });
+    }
+
+    var refreshBtn = document.getElementById('ppRefreshTxBtn');
+    if (refreshBtn) refreshBtn.addEventListener('click', loadTransactions);
+
+    var searchInput = document.getElementById('ppTxSearch');
+    if (searchInput) {
+        var st = null;
+        searchInput.addEventListener('input', function () {
+            clearTimeout(st);
+            st = setTimeout(loadTransactions, 300);
+        });
+    }
+
+    // Table actions via event delegation + Map lookup
+    var txBody = document.getElementById('ppTxTableBody');
+    if (txBody) {
+        txBody.addEventListener('click', function (e) {
+            var btn = e.target.closest('button[data-action]');
+            if (!btn) return;
+            var tx = txMap.get(Number(btn.getAttribute('data-id')));
+            if (!tx) return;
+            var action = btn.getAttribute('data-action');
+
+            if (action === 'approve') {
+                document.getElementById('ppApproveTxId').value = String(tx.id);
+                document.getElementById('ppApproveAmount').value = Number(tx.amount).toFixed(2);
+                document.getElementById('ppApproveNote').value = '';
+                document.getElementById('ppApproveMeta').textContent = 'Invoice #' + tx.invoice_nr + ' | TRX: ' + tx.transaction_id + ' (' + tx.currency + ')';
+                var m = getModal('ppApproveModal'); if (m) m.show();
+            } else if (action === 'decline') {
+                document.getElementById('ppDeclineTxId').value = String(tx.id);
+                document.getElementById('ppDeclineReason').value = '';
+                var m2 = getModal('ppDeclineModal'); if (m2) m2.show();
+            } else if (action === 'flag') {
+                document.getElementById('ppFlagTxId').value = String(tx.id);
+                document.getElementById('ppFlagNote').value = tx.admin_notes || '';
+                var m3 = getModal('ppFlagModal'); if (m3) m3.show();
+            } else if (action === 'detail') {
+                document.getElementById('ppDetailTitle').textContent = 'Payment #' + tx.id + ' (Invoice #' + tx.invoice_nr + ')';
+                var body = document.getElementById('ppDetailBody');
+                var dlBtn = document.getElementById('ppDetailDownloadBtn');
+                var info = '<dl class="row mb-3 small">' +
+                    '<dt class="col-sm-4 text-muted">Status</dt><dd class="col-sm-8">' + statusBadgeHtml(tx) + '</dd>' +
+                    '<dt class="col-sm-4 text-muted">Amount</dt><dd class="col-sm-8 fw-semibold">' + escapeText(tx.currency) + ' ' + escapeText(tx.amount_formatted) + '</dd>' +
+                    '<dt class="col-sm-4 text-muted">TRX ID</dt><dd class="col-sm-8 font-monospace">' + escapeText(tx.transaction_id) + '</dd>' +
+                    '<dt class="col-sm-4 text-muted">Sender</dt><dd class="col-sm-8">' + escapeText(tx.sender_name) + '</dd>' +
+                    '<dt class="col-sm-4 text-muted">Bank Account</dt><dd class="col-sm-8">' + escapeText(tx.bank_account_name) + '</dd>' +
+                    (tx.customer_notes ? '<dt class="col-sm-4 text-muted">Customer Note</dt><dd class="col-sm-8">' + escapeText(tx.customer_notes) + '</dd>' : '') +
+                    (tx.admin_notes ? '<dt class="col-sm-4 text-muted">Admin Note</dt><dd class="col-sm-8">' + escapeText(tx.admin_notes) + '</dd>' : '') +
+                    (tx.decline_reason ? '<dt class="col-sm-4 text-muted">Decline Reason</dt><dd class="col-sm-8 text-danger">' + escapeText(tx.decline_reason) + '</dd>' : '') +
+                    '</dl>';
+                if (tx.proof_exists && tx.proof_url) {
+                    if (tx.proof_is_pdf) {
+                        info += '<iframe src="' + escapeText(safeUrl(tx.proof_url)) + '" class="w-100 border rounded" style="height:420px;"></iframe>';
+                    } else {
+                        info += '<div class="text-center border rounded p-2 bg-body-tertiary"><img src="' + escapeText(safeUrl(tx.proof_url)) + '" alt="Receipt" class="img-fluid rounded" style="max-height:460px;"></div>';
+                    }
+                    if (dlBtn) {
+                        dlBtn.href = safeUrl(tx.proof_url) + '?download=1';
+                        dlBtn.classList.remove('d-none');
+                    }
+                } else {
+                    info += '<div class="text-muted small">No receipt uploaded.</div>';
+                    if (dlBtn) dlBtn.classList.add('d-none');
+                }
+                body.innerHTML = info;
+                var m4 = getModal('ppDetailModal'); if (m4) m4.show();
+            }
+        });
+    }
+
+    // Confirm Approve
+    document.getElementById('ppConfirmApproveBtn').addEventListener('click', function () {
+        var id = Number(document.getElementById('ppApproveTxId').value);
+        var amt = document.getElementById('ppApproveAmount').value;
+        var note = document.getElementById('ppApproveNote').value;
+        apiPost(urls.txApprove, { id: id, approved_amount: amt, admin_notes: note })
+            .then(function (res) {
+                var m = getModal('ppApproveModal'); if (m) m.hide();
+                notify(res.message || 'Payment approved.', 'success');
+                loadTransactions();
+            })
+            .catch(function (err) { notify(err.message, 'danger'); });
+    });
+
+    // Confirm Decline
+    document.getElementById('ppConfirmDeclineBtn').addEventListener('click', function () {
+        var id = Number(document.getElementById('ppDeclineTxId').value);
+        var reason = document.getElementById('ppDeclineReason').value;
+        apiPost(urls.txDecline, { id: id, reason: reason })
+            .then(function () {
+                var m = getModal('ppDeclineModal'); if (m) m.hide();
+                notify('Submission declined.', 'success');
+                loadTransactions();
+            })
+            .catch(function (err) { notify(err.message, 'danger'); });
+    });
+
+    // Confirm Flag
+    document.getElementById('ppConfirmFlagBtn').addEventListener('click', function () {
+        var id = Number(document.getElementById('ppFlagTxId').value);
+        var note = document.getElementById('ppFlagNote').value;
+        apiPost(urls.txFlag, { id: id, note: note })
+            .then(function () {
+                var m = getModal('ppFlagModal'); if (m) m.hide();
+                notify('Submission flagged.', 'info');
+                loadTransactions();
+            })
+            .catch(function (err) { notify(err.message, 'danger'); });
+    });
+
+    // Add Account modal
+    function resetAccountForm() {
+        document.getElementById('ppAccountForm').reset();
+        document.getElementById('ppAccId').value = '0';
+        document.getElementById('ppAccCurrency').value = 'PKR';
+        document.getElementById('ppAccActive').checked = true;
+        document.getElementById('ppRemoveQrWrap').classList.add('d-none');
+        document.getElementById('ppAccountModalTitle').textContent = 'Add Bank Account';
+    }
+
+    document.getElementById('ppAddAccountBtn').addEventListener('click', function () {
+        resetAccountForm();
+        var m = getModal('ppAccountModal'); if (m) m.show();
+    });
+
+    // Account card actions
+    document.getElementById('ppAccountsGrid').addEventListener('click', function (e) {
+        var btn = e.target.closest('button[data-acc-action]');
+        if (!btn) return;
+        var a = accMap.get(Number(btn.getAttribute('data-id')));
+        if (!a) return;
+        var act = btn.getAttribute('data-acc-action');
+
+        if (act === 'edit') {
+            resetAccountForm();
+            document.getElementById('ppAccountModalTitle').textContent = 'Edit Bank Account';
+            document.getElementById('ppAccId').value = String(a.id);
+            document.getElementById('ppAccName').value = a.name || '';
+            document.getElementById('ppAccBadge').value = a.badge || '';
+            document.getElementById('ppAccTitle').value = a.account_title || '';
+            document.getElementById('ppAccNumber').value = a.account_number || '';
+            document.getElementById('ppAccCurrency').value = a.currency || 'PKR';
+            document.getElementById('ppAccRouting').value = a.routing_code || '';
+            document.getElementById('ppAccSort').value = String(a.sort_order || 0);
+            document.getElementById('ppAccQrUrl').value = a.qr_image_url || '';
+            document.getElementById('ppAccQrPayload').value = a.qr_payload || '';
+            document.getElementById('ppAccInstr').value = a.instructions || '';
+            document.getElementById('ppAccActive').checked = Boolean(a.is_active);
+            document.getElementById('ppRemoveQrWrap').classList.toggle('d-none', !a.has_uploaded_qr);
+            var m = getModal('ppAccountModal'); if (m) m.show();
+        } else if (act === 'toggle') {
+            apiPost(urls.accToggle, { id: a.id })
+                .then(function () { notify('Account status updated.', 'success'); loadAccounts(); })
+                .catch(function (err) { notify(err.message, 'danger'); });
+        } else if (act === 'delete') {
+            if (!window.confirm('Delete "' + a.name + '"?')) return;
+            apiPost(urls.accDelete, { id: a.id })
+                .then(function () { notify('Account deleted.', 'success'); loadAccounts(); })
+                .catch(function (err) { notify(err.message, 'danger'); });
+        }
+    });
+
+    // Save account (multipart form)
+    document.getElementById('ppAccountForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var fd = new FormData(e.target);
+        if (!document.getElementById('ppAccActive').checked) {
+            fd.delete('is_active');
+        }
+        fetch(urls.saveAcc, {
+            method: 'POST',
+            body: fd,
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+            if (!res.success) throw new Error(res.message || 'Failed to save account.');
+            var m = getModal('ppAccountModal'); if (m) m.hide();
+            notify(res.message || 'Account saved.', 'success');
+            loadAccounts();
+        })
+        .catch(function (err) { notify(err.message, 'danger'); });
+    });
+
+    // Updates check & apply
+    var checkBtn = document.getElementById('ppCheckUpdateBtn');
+    var applyBtn = document.getElementById('ppApplyUpdateBtn');
+    var updRes = document.getElementById('ppUpdateResult');
+
+    if (checkBtn) {
+        checkBtn.addEventListener('click', function () {
+            checkBtn.disabled = true;
+            updRes.textContent = 'Checking GitHub...';
+            apiPost(urls.updCheck, {})
+                .then(function (info) {
+                    checkBtn.disabled = false;
+                    if (info.error) {
+                        updRes.textContent = info.error;
+                        applyBtn.classList.add('d-none');
+                        return;
+                    }
+                    if (!info.configured) {
+                        updRes.textContent = info.release_notes;
+                        applyBtn.classList.add('d-none');
+                        return;
+                    }
+                    if (info.has_update || info.has_commit_update) {
+                        updRes.textContent = 'Update available: ' + (info.release_name || ('v' + info.latest_version)) + ' (installed v' + info.current_version + ').';
+                        applyBtn.classList.remove('d-none');
+                    } else {
+                        updRes.textContent = 'Up to date (v' + info.current_version + ').';
+                        applyBtn.classList.add('d-none');
+                    }
+                })
+                .catch(function (err) { checkBtn.disabled = false; updRes.textContent = err.message; });
+        });
+    }
+
+    if (applyBtn) {
+        applyBtn.addEventListener('click', function () {
+            if (!window.confirm('Apply update in-place from GitHub? Uploaded QR images and payment proofs in data/pakpay/ are preserved.')) return;
+            applyBtn.disabled = true;
+            updRes.textContent = 'Applying update...';
+            apiPost(urls.updApply, {})
+                .then(function (res) {
+                    applyBtn.disabled = false;
+                    updRes.textContent = res.message + (res.output ? ' — ' + res.output : '');
+                    notify(res.message, res.success ? 'success' : 'danger');
+                })
+                .catch(function (err) { applyBtn.disabled = false; updRes.textContent = err.message; });
+        });
+    }
+
+    // Initial render from server-injected HEX-escaped JSON data
+    renderTransactions({{ transactions_json|raw }});
+    renderAccounts({{ accounts_json|raw }});
+});
+</script>
+{% endblock %}

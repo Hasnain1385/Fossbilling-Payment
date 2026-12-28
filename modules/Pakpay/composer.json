@@ -1,0 +1,20 @@
+{
+  "name": "hasnain1385/fossbilling-pakpay",
+  "description": "PakPay - Multi-Bank Transfer, Mobile Wallet & QR Payment Gateway for FOSSBilling 0.8.x",
+  "type": "fossbilling-module",
+  "license": "MIT",
+  "homepage": "https://github.com/Hasnain1385/Fossbilling-Payment",
+  "authors": [
+    {
+      "name": "Mirza Hasnain Baig",
+      "role": "Developer",
+      "homepage": "https://github.com/Hasnain1385"
+    }
+  ],
+  "require": {
+    "php": ">=8.2"
+  },
+  "suggest": {
+    "chillerlan/php-qrcode": "Optional server-side dynamic QR rendering (static QR images and client-side QR rendering work without it)."
+  }
+}
