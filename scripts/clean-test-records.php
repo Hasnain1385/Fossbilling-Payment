@@ -10,14 +10,16 @@ declare(strict_types=1);
  *
  * Dry-run by default: pass --confirm to actually delete.
  *
- * Examples:
- *   php scripts/clean-test-records.php --root=/home/nainbaig/web/billing.nexpk.com/public_html --list
- *   php scripts/clean-test-records.php --root=/home/nainbaig/web/billing.nexpk.com/public_html --ids=1,2
- *   php scripts/clean-test-records.php --root=/home/nainbaig/web/billing.nexpk.com/public_html --ids=1,2 --confirm
- *   php scripts/clean-test-records.php --root=/home/nainbaig/web/billing.nexpk.com/public_html --invoice=42 --also-core-tx --confirm
- *   php scripts/clean-test-records.php --root=/home/nainbaig/web/billing.nexpk.com/public_html --trx=TEST123 --confirm
- *   php scripts/clean-test-records.php --root=/home/nainbaig/web/billing.nexpk.com/public_html --status=declined --confirm
- *   php scripts/clean-test-records.php --root=/home/nainbaig/web/billing.nexpk.com/public_html --all --also-core-tx --confirm
+ * Run interactively (auto menu + preview + confirm):
+ *   php scripts/clean-test-records.php --root=/home/nainbaig/web/billing.nexpk.com/public_html
+ *
+ * Or non-interactively with flags:
+ *   php scripts/clean-test-records.php --root=/path/to/fossbilling --list
+ *   php scripts/clean-test-records.php --root=/path/to/fossbilling --ids=1,2 --also-core-tx --confirm
+ *   php scripts/clean-test-records.php --root=/path/to/fossbilling --invoice=42 --also-core-tx --confirm
+ *   php scripts/clean-test-records.php --root=/path/to/fossbilling --trx=TEST123 --confirm
+ *   php scripts/clean-test-records.php --root=/path/to/fossbilling --status=declined --confirm
+ *   php scripts/clean-test-records.php --root=/path/to/fossbilling --all --also-core-tx --confirm
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -39,14 +41,18 @@ $opts = getopt('', [
     'help',
 ]);
 
-if (isset($opts['help']) || empty($opts)) {
+if (isset($opts['help'])) {
     echo <<<'TXT'
 PakPay Test Record Cleanup Script (CLI ONLY)
 
 Usage:
-  php scripts/clean-test-records.php --root=/path/to/fossbilling [filter] [options]
+  Interactive mode (guided menu):
+    php scripts/clean-test-records.php [--root=/path/to/fossbilling]
 
-Filters (choose at least one):
+  Flag mode (non-interactive):
+    php scripts/clean-test-records.php --root=/path/to/fossbilling [filter] [options]
+
+Filters:
   --list               Show all PakPay transaction records
   --ids=1,2,3          Select specific pakpay_transactions IDs
   --invoice=42         Select all records for an invoice ID
@@ -64,9 +70,38 @@ TXT;
     exit(0);
 }
 
-$root = isset($opts['root']) ? rtrim((string) $opts['root'], '/\\') : getcwd();
+function promptLine(string $label): string
+{
+    echo $label;
+    $line = fgets(STDIN);
+
+    return $line === false ? '' : trim($line);
+}
+
+// Auto-detect FOSSBilling root if --root not passed
+$root = isset($opts['root']) ? rtrim((string) $opts['root'], '/\\') : '';
+if ($root === '') {
+    $candidates = [
+        getcwd() ?: '',
+        dirname(__DIR__),
+        dirname(__DIR__, 2),
+        '/var/www/fossbilling',
+        '/var/www/html',
+    ];
+    foreach ($candidates as $candidate) {
+        if ($candidate !== '' && is_file($candidate . '/config.php')) {
+            $root = rtrim($candidate, '/\\');
+            break;
+        }
+    }
+}
+if ($root === '' || !is_file($root . '/config.php')) {
+    $entered = promptLine('Enter FOSSBilling root path (containing config.php): ');
+    $root = rtrim($entered, '/\\');
+}
+
 $configFile = $root . '/config.php';
-if (!is_file($configFile)) {
+if ($root === '' || !is_file($configFile)) {
     fwrite(STDERR, "Error: FOSSBilling config.php not found at {$configFile}\n");
     exit(1);
 }
@@ -132,6 +167,84 @@ function printRows(array $rows): void
     echo "\nTotal matched: " . count($rows) . "\n";
 }
 
+/**
+ * Execute cleanup for the selected rows and print a summary.
+ *
+ * @param array<int, array<string, mixed>> $rows
+ */
+function runCleanup(PDO $pdo, array $rows, string|false $proofsDir, bool $alsoCoreTx): void
+{
+    $txIds = array_map(static fn (array $r): int => (int) $r['id'], $rows);
+    $coreTxIds = array_values(array_unique(array_filter(array_map(static fn (array $r): int => (int) ($r['fb_transaction_id'] ?? 0), $rows), static fn (int $v): bool => $v > 0)));
+    $invoiceIds = array_values(array_unique(array_map(static fn (array $r): int => (int) $r['invoice_id'], $rows)));
+
+    $deletedFiles = 0;
+    $deletedCore = 0;
+    $resetCount = 0;
+
+    $pdo->beginTransaction();
+    try {
+        $ph = implode(',', array_fill(0, count($txIds), '?'));
+        $delStmt = $pdo->prepare("DELETE FROM `pakpay_transactions` WHERE `id` IN ({$ph})");
+        $delStmt->execute($txIds);
+        $deletedPakpay = $delStmt->rowCount();
+
+        if ($alsoCoreTx && !empty($coreTxIds)) {
+            $cph = implode(',', array_fill(0, count($coreTxIds), '?'));
+            $coreStmt = $pdo->prepare("DELETE FROM `transaction` WHERE `id` IN ({$cph})");
+            $coreStmt->execute($coreTxIds);
+            $deletedCore = $coreStmt->rowCount();
+        }
+
+        if (!empty($invoiceIds)) {
+            $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM `pakpay_transactions` WHERE `invoice_id` = ? AND `status` IN ('pending_verification', 'pending', 'under_review')");
+            $invStmt = $pdo->prepare("UPDATE `invoice` SET `status` = 'unpaid', `updated_at` = ? WHERE `id` = ? AND `status` = 'pending_verification'");
+            $now = date('Y-m-d H:i:s');
+            foreach ($invoiceIds as $invId) {
+                $cntStmt->execute([$invId]);
+                $remainingPending = (int) $cntStmt->fetchColumn();
+                if ($remainingPending === 0) {
+                    $invStmt->execute([$now, $invId]);
+                    $resetCount += $invStmt->rowCount();
+                }
+            }
+        }
+
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        fwrite(STDERR, 'Cleanup failed (rolled back): ' . $e->getMessage() . "\n");
+        return;
+    }
+
+    if ($proofsDir !== false && is_dir($proofsDir)) {
+        foreach ($rows as $r) {
+            $fname = (string) ($r['proof_image'] ?? '');
+            if ($fname === '' || str_contains($fname, '..')) {
+                continue;
+            }
+            $clean = basename(str_replace('\\', '/', $fname));
+            $candidate = realpath($proofsDir . '/' . $clean);
+            if ($candidate !== false && str_starts_with($candidate, $proofsDir . DIRECTORY_SEPARATOR) && is_file($candidate)) {
+                if (@unlink($candidate)) {
+                    $deletedFiles++;
+                }
+            }
+        }
+    }
+
+    echo "\nCleanup complete:\n";
+    echo "  - Deleted pakpay_transactions: {$deletedPakpay}\n";
+    echo "  - Deleted receipt files:       {$deletedFiles}\n";
+    if ($alsoCoreTx) {
+        echo "  - Deleted core transactions:   {$deletedCore}\n";
+    }
+    echo "  - Invoices reset to unpaid:    {$resetCount}\n";
+    echo "Note: Already-paid invoices are never auto-reverted; adjust them in FOSSBilling Admin if needed.\n\n";
+}
+
 // List mode
 if (isset($opts['list'])) {
     $rows = $pdo->query('SELECT * FROM `pakpay_transactions` ORDER BY `id` DESC')->fetchAll();
@@ -139,7 +252,115 @@ if (isset($opts['list'])) {
     exit(0);
 }
 
-// Build filter
+$hasFilterFlag = isset($opts['ids']) || isset($opts['invoice']) || isset($opts['trx']) || isset($opts['status']) || isset($opts['all']);
+
+// Automatic interactive mode when no filter flag is given
+if (!$hasFilterFlag) {
+    echo "=== PakPay Test Record Cleanup (Automated Mode) ===\n";
+    echo "FOSSBilling root: {$root}\n\n";
+
+    while (true) {
+        $allRows = $pdo->query('SELECT * FROM `pakpay_transactions` ORDER BY `id` DESC')->fetchAll();
+        printRows($allRows);
+        if (empty($allRows)) {
+            exit(0);
+        }
+
+        echo "\nChoose what to clean:\n";
+        echo "  1) Delete selected ID(s) (e.g. 1,2,3)\n";
+        echo "  2) Delete by Invoice ID\n";
+        echo "  3) Delete by Transaction (TRX) ID\n";
+        echo "  4) Delete all Declined records\n";
+        echo "  5) Delete all Pending Verification records\n";
+        echo "  6) Delete ALL PakPay records (keeps bank accounts)\n";
+        echo "  0) Exit\n";
+
+        $choice = promptLine("\nSelection [0-6]: ");
+        if ($choice === '' || $choice === '0') {
+            echo "Exited without further changes.\n";
+            exit(0);
+        }
+
+        $selected = [];
+        switch ($choice) {
+            case '1':
+                $rawIds = promptLine('Enter record ID(s) separated by commas: ');
+                $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', $rawIds)), static fn (int $v): bool => $v > 0)));
+                if (empty($ids)) {
+                    echo "No valid IDs entered.\n\n";
+                    continue 2;
+                }
+                $ph = implode(',', array_fill(0, count($ids), '?'));
+                $s = $pdo->prepare("SELECT * FROM `pakpay_transactions` WHERE `id` IN ({$ph}) ORDER BY `id` ASC");
+                $s->execute($ids);
+                $selected = $s->fetchAll();
+                break;
+
+            case '2':
+                $invId = (int) promptLine('Enter Invoice ID: ');
+                if ($invId <= 0) {
+                    echo "Invalid Invoice ID.\n\n";
+                    continue 2;
+                }
+                $s = $pdo->prepare('SELECT * FROM `pakpay_transactions` WHERE `invoice_id` = ? ORDER BY `id` ASC');
+                $s->execute([$invId]);
+                $selected = $s->fetchAll();
+                break;
+
+            case '3':
+                $trx = promptLine('Enter exact Transaction (TRX) ID: ');
+                if ($trx === '') {
+                    echo "Empty TRX ID.\n\n";
+                    continue 2;
+                }
+                $s = $pdo->prepare('SELECT * FROM `pakpay_transactions` WHERE `transaction_id` = ? ORDER BY `id` ASC');
+                $s->execute([$trx]);
+                $selected = $s->fetchAll();
+                break;
+
+            case '4':
+                $s = $pdo->query("SELECT * FROM `pakpay_transactions` WHERE `status` = 'declined' ORDER BY `id` ASC");
+                $selected = $s->fetchAll();
+                break;
+
+            case '5':
+                $s = $pdo->query("SELECT * FROM `pakpay_transactions` WHERE `status` IN ('pending_verification', 'pending', 'under_review') ORDER BY `id` ASC");
+                $selected = $s->fetchAll();
+                break;
+
+            case '6':
+                $selected = $pdo->query('SELECT * FROM `pakpay_transactions` ORDER BY `id` ASC')->fetchAll();
+                break;
+
+            default:
+                echo "Invalid option.\n\n";
+                continue 2;
+        }
+
+        echo "\n--- Preview of records to delete ---\n";
+        printRows($selected);
+        if (empty($selected)) {
+            continue;
+        }
+
+        $linkedCore = count(array_filter($selected, static fn (array $r): bool => !empty($r['fb_transaction_id'])));
+        $alsoCore = false;
+        if ($linkedCore > 0) {
+            $ans = strtolower(promptLine("Also delete {$linkedCore} linked row(s) from FOSSBilling `transaction` table? [Y/n]: "));
+            $alsoCore = ($ans === '' || $ans === 'y' || $ans === 'yes');
+        }
+
+        $confirmWord = promptLine('Type YES to confirm deletion (anything else cancels): ');
+        if ($confirmWord !== 'YES') {
+            echo "Cancelled.\n\n";
+            continue;
+        }
+
+        runCleanup($pdo, $selected, $proofsDir, $alsoCore);
+    }
+}
+
+// Build non-interactive filter
 $where = [];
 $params = [];
 
@@ -222,76 +443,4 @@ if (!$confirm) {
     exit(0);
 }
 
-$txIds = array_map(static fn (array $r): int => (int) $r['id'], $rows);
-$coreTxIds = array_values(array_unique(array_filter(array_map(static fn (array $r): int => (int) ($r['fb_transaction_id'] ?? 0), $rows), static fn (int $v): bool => $v > 0)));
-$invoiceIds = array_values(array_unique(array_map(static fn (array $r): int => (int) $r['invoice_id'], $rows)));
-
-$deletedFiles = 0;
-$deletedCore = 0;
-$resetCount = 0;
-
-$pdo->beginTransaction();
-try {
-    // 1. Delete selected pakpay_transactions rows
-    $ph = implode(',', array_fill(0, count($txIds), '?'));
-    $delStmt = $pdo->prepare("DELETE FROM `pakpay_transactions` WHERE `id` IN ({$ph})");
-    $delStmt->execute($txIds);
-    $deletedPakpay = $delStmt->rowCount();
-
-    // 2. Optionally delete linked FOSSBilling core `transaction` rows
-    if ($alsoCoreTx && !empty($coreTxIds)) {
-        $cph = implode(',', array_fill(0, count($coreTxIds), '?'));
-        $coreStmt = $pdo->prepare("DELETE FROM `transaction` WHERE `id` IN ({$cph})");
-        $coreStmt->execute($coreTxIds);
-        $deletedCore = $coreStmt->rowCount();
-    }
-
-    // 3. Reset pending_verification invoices back to unpaid if no other pending proofs remain
-    if ($resetInvoice || !empty($invoiceIds)) {
-        $cntStmt = $pdo->prepare("SELECT COUNT(*) FROM `pakpay_transactions` WHERE `invoice_id` = ? AND `status` IN ('pending_verification', 'pending', 'under_review')");
-        $invStmt = $pdo->prepare("UPDATE `invoice` SET `status` = 'unpaid', `updated_at` = ? WHERE `id` = ? AND `status` = 'pending_verification'");
-        $now = date('Y-m-d H:i:s');
-        foreach ($invoiceIds as $invId) {
-            $cntStmt->execute([$invId]);
-            $remainingPending = (int) $cntStmt->fetchColumn();
-            if ($remainingPending === 0) {
-                $invStmt->execute([$now, $invId]);
-                $resetCount += $invStmt->rowCount();
-            }
-        }
-    }
-
-    $pdo->commit();
-} catch (Throwable $e) {
-    if ($pdo->inTransaction()) {
-        $pdo->rollBack();
-    }
-    fwrite(STDERR, 'Cleanup failed (rolled back): ' . $e->getMessage() . "\n");
-    exit(1);
-}
-
-// 4. Delete uploaded receipt files after DB commit (confined strictly to proofs dir)
-if ($proofsDir !== false && is_dir($proofsDir)) {
-    foreach ($rows as $r) {
-        $fname = (string) ($r['proof_image'] ?? '');
-        if ($fname === '' || str_contains($fname, '..')) {
-            continue;
-        }
-        $clean = basename(str_replace('\\', '/', $fname));
-        $candidate = realpath($proofsDir . '/' . $clean);
-        if ($candidate !== false && str_starts_with($candidate, $proofsDir . DIRECTORY_SEPARATOR) && is_file($candidate)) {
-            if (@unlink($candidate)) {
-                $deletedFiles++;
-            }
-        }
-    }
-}
-
-echo "\nCleanup complete:\n";
-echo "  - Deleted pakpay_transactions: {$deletedPakpay}\n";
-echo "  - Deleted receipt files:       {$deletedFiles}\n";
-if ($alsoCoreTx) {
-    echo "  - Deleted core transactions:   {$deletedCore}\n";
-}
-echo "  - Invoices reset to unpaid:    {$resetCount}\n";
-echo "Note: Already-paid invoices are never auto-reverted; adjust them in FOSSBilling Admin if needed.\n";
+runCleanup($pdo, $rows, $proofsDir, $alsoCoreTx);

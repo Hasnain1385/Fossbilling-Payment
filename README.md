@@ -109,9 +109,12 @@ php tests/PakPayTest.php
 
 ## Cleaning Up Test Records (CLI)
 
-Use [scripts/clean-test-records.php](scripts/clean-test-records.php) to safely inspect and remove test submissions and their uploaded receipts (dry-run by default; requires `--confirm` to delete):
+Use [scripts/clean-test-records.php](scripts/clean-test-records.php) in guided interactive mode (auto-detects `config.php`, lists records, previews before deleting) or with non-interactive flags:
 
 ```bash
+# Guided interactive mode (recommended)
+php scripts/clean-test-records.php --root=/path/to/fossbilling
+
 # List all submissions
 php scripts/clean-test-records.php --root=/path/to/fossbilling --list
 
