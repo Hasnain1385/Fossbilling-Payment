@@ -107,6 +107,25 @@ php tests/PakPayTest.php
 
 ---
 
+## Cleaning Up Test Records (CLI)
+
+Use [scripts/clean-test-records.php](scripts/clean-test-records.php) to safely inspect and remove test submissions and their uploaded receipts (dry-run by default; requires `--confirm` to delete):
+
+```bash
+# List all submissions
+php scripts/clean-test-records.php --root=/path/to/fossbilling --list
+
+# Delete specific record IDs (dry-run first, then add --confirm)
+php scripts/clean-test-records.php --root=/path/to/fossbilling --ids=1,2
+php scripts/clean-test-records.php --root=/path/to/fossbilling --ids=1,2 --also-core-tx --confirm
+
+# Delete all submissions for a test invoice or TRX ID
+php scripts/clean-test-records.php --root=/path/to/fossbilling --invoice=42 --also-core-tx --confirm
+php scripts/clean-test-records.php --root=/path/to/fossbilling --trx=TEST123 --confirm
+```
+
+---
+
 ## Project Layout
 
 ```text

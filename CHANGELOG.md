@@ -2,6 +2,11 @@
 
 All notable changes to **PakPay for FOSSBilling** will be documented in this file.
 
+## [1.0.9] - 2026-12-28
+
+### Added
+- Added CLI-only cleanup script (`scripts/clean-test-records.php`) to list and delete selected PakPay test records (by `--ids`, `--invoice`, `--trx`, `--status`, or `--all`), remove associated receipt files safely, optionally remove linked FOSSBilling `transaction` rows (`--also-core-tx`), and reset `pending_verification` invoices back to `unpaid`. Dry-run by default unless `--confirm` is passed.
+
 ## [1.0.8] - 2026-12-28
 
 ### Added
