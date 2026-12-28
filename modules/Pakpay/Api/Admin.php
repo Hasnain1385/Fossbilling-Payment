@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Box\Mod\Pakpay\Api;
 
 use Box\Mod\Pakpay\Service;
-use FOSSBilling\Core\Api\AbstractApi;
-use FOSSBilling\Core\Exception\InformationException;
+use FOSSBilling\Api\AbstractApi;
+use FOSSBilling\InformationException;
 
 class Admin extends AbstractApi
 {
@@ -164,9 +164,8 @@ class Admin extends AbstractApi
         }
 
         $adminNote = isset($data['admin_notes']) ? (string) $data['admin_notes'] : null;
-        $adminId = $this->getIdentity() && method_exists($this->getIdentity(), 'getId')
-            ? (int) $this->getIdentity()->getId()
-            : null;
+        $identity = $this->getIdentity();
+        $adminId = ($identity !== null && isset($identity->id)) ? (int) $identity->id : null;
 
         /** @var Service $service */
         $service = $this->getService();
@@ -188,9 +187,8 @@ class Admin extends AbstractApi
         }
 
         $reason = isset($data['reason']) ? (string) $data['reason'] : null;
-        $adminId = $this->getIdentity() && method_exists($this->getIdentity(), 'getId')
-            ? (int) $this->getIdentity()->getId()
-            : null;
+        $identity = $this->getIdentity();
+        $adminId = ($identity !== null && isset($identity->id)) ? (int) $identity->id : null;
 
         /** @var Service $service */
         $service = $this->getService();
@@ -212,9 +210,8 @@ class Admin extends AbstractApi
         }
 
         $note = isset($data['note']) ? (string) $data['note'] : '';
-        $adminId = $this->getIdentity() && method_exists($this->getIdentity(), 'getId')
-            ? (int) $this->getIdentity()->getId()
-            : null;
+        $identity = $this->getIdentity();
+        $adminId = ($identity !== null && isset($identity->id)) ? (int) $identity->id : null;
 
         /** @var Service $service */
         $service = $this->getService();

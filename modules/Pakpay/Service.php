@@ -4,21 +4,18 @@ declare(strict_types=1);
 
 namespace Box\Mod\Pakpay;
 
-use Box\Mod\Invoice\Entity\Invoice;
-use Box\Mod\Invoice\Entity\PayGateway;
-use Box\Mod\Invoice\Entity\Transaction;
+use Box\Mod\Invoice\InvoiceOperation;
 use Box\Mod\Pakpay\Services\CheckoutRenderer;
 use Box\Mod\Pakpay\Services\GithubUpdateService;
 use Box\Mod\Pakpay\Services\QrCodeService;
-use Doctrine\DBAL\Connection;
-use FOSSBilling\Core\Container\InjectionAwareInterface;
-use FOSSBilling\Core\Exception\InformationException;
+use FOSSBilling\InformationException;
+use FOSSBilling\InjectionAwareInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 
 class Service implements InjectionAwareInterface
 {
-    public const VERSION = '1.0.0';
+    public const VERSION = '1.0.1';
     public const GATEWAY_CODE = 'PakPay';
 
     public const STATUS_PENDING_PAYMENT = 'pending_payment';
@@ -99,13 +96,114 @@ class Service implements InjectionAwareInterface
         return true;
     }
 
-    protected function db(): Connection
+    // =========================================================================
+    // PDO Database Helpers (100% Prepared Statements)
+    // =========================================================================
+
+    protected function pdo(): \PDO
     {
         if (!$this->di instanceof \Pimple\Container) {
             throw new \RuntimeException('DI container not initialized.');
         }
 
-        return $this->di['em']->getConnection();
+        if (isset($this->di['pdo']) && $this->di['pdo'] instanceof \PDO) {
+            return $this->di['pdo'];
+        }
+
+        return $this->di['db']->getPDO();
+    }
+
+    /**
+     * @param array<int, mixed> $params
+     * @return array<int, array<string, mixed>>
+     */
+    protected function fetchAll(string $sql, array $params = []): array
+    {
+        $stmt = $this->pdo()->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+
+        return is_array($rows) ? $rows : [];
+    }
+
+    /**
+     * @param array<int, mixed> $params
+     * @return array<string, mixed>|null
+     */
+    protected function fetchOneRow(string $sql, array $params = []): ?array
+    {
+        $stmt = $this->pdo()->prepare($sql);
+        $stmt->execute($params);
+        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+        return is_array($row) ? $row : null;
+    }
+
+    /**
+     * @param array<int, mixed> $params
+     */
+    protected function fetchScalar(string $sql, array $params = []): mixed
+    {
+        $stmt = $this->pdo()->prepare($sql);
+        $stmt->execute($params);
+
+        return $stmt->fetchColumn();
+    }
+
+    /**
+     * @param array<int, mixed> $params
+     */
+    protected function execSql(string $sql, array $params = []): int
+    {
+        $stmt = $this->pdo()->prepare($sql);
+        $stmt->execute($params);
+
+        return $stmt->rowCount();
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    protected function insertRow(string $table, array $data): int
+    {
+        $cols = array_keys($data);
+        $quotedCols = implode(', ', array_map(static fn (string $c): string => "`{$c}`", $cols));
+        $placeholders = implode(', ', array_fill(0, count($cols), '?'));
+        $sql = "INSERT INTO `{$table}` ({$quotedCols}) VALUES ({$placeholders})";
+
+        $stmt = $this->pdo()->prepare($sql);
+        $stmt->execute(array_values($data));
+
+        return (int) $this->pdo()->lastInsertId();
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $where
+     */
+    protected function updateRow(string $table, array $data, array $where): int
+    {
+        $setParts = [];
+        $params = [];
+        foreach ($data as $col => $val) {
+            $setParts[] = "`{$col}` = ?";
+            $params[] = $val;
+        }
+
+        $whereParts = [];
+        foreach ($where as $col => $val) {
+            $whereParts[] = "`{$col}` = ?";
+            $params[] = $val;
+        }
+
+        $sql = sprintf(
+            'UPDATE `%s` SET %s WHERE %s',
+            $table,
+            implode(', ', $setParts),
+            implode(' AND ', $whereParts)
+        );
+
+        return $this->execSql($sql, $params);
     }
 
     /**
@@ -113,9 +211,9 @@ class Service implements InjectionAwareInterface
      */
     public function ensureTablesExist(): void
     {
-        $conn = $this->db();
+        $pdo = $this->pdo();
 
-        $conn->executeStatement(<<<'SQL'
+        $pdo->exec(<<<'SQL'
             CREATE TABLE IF NOT EXISTS `pakpay_accounts` (
                 `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
                 `name` VARCHAR(120) NOT NULL,
@@ -137,7 +235,7 @@ class Service implements InjectionAwareInterface
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         SQL);
 
-        $conn->executeStatement(<<<'SQL'
+        $pdo->exec(<<<'SQL'
             CREATE TABLE IF NOT EXISTS `pakpay_transactions` (
                 `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
                 `invoice_id` BIGINT UNSIGNED NOT NULL,
@@ -170,7 +268,7 @@ class Service implements InjectionAwareInterface
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         SQL);
 
-        $count = (int) $conn->fetchOne('SELECT COUNT(*) FROM `pakpay_accounts`');
+        $count = (int) $this->fetchScalar('SELECT COUNT(*) FROM `pakpay_accounts`');
         if ($count === 0) {
             $now = gmdate('Y-m-d H:i:s');
             $templates = [
@@ -207,7 +305,7 @@ class Service implements InjectionAwareInterface
             ];
 
             foreach ($templates as $tpl) {
-                $conn->insert('pakpay_accounts', $tpl + [
+                $this->insertRow('pakpay_accounts', $tpl + [
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
@@ -359,13 +457,12 @@ class Service implements InjectionAwareInterface
     // Gateway Config & Invoice Auth Helpers
     // =========================================================================
 
-    public function getGatewayEntity(): ?PayGateway
+    public function getGatewayEntity(): ?\Model_PayGateway
     {
         try {
-            $repo = $this->di['em']->getRepository(PayGateway::class);
-            $gw = $repo->findOneBy(['gateway' => self::GATEWAY_CODE]);
+            $gw = $this->di['db']->findOne('PayGateway', 'gateway = ?', [self::GATEWAY_CODE]);
 
-            return $gw instanceof PayGateway ? $gw : null;
+            return $gw instanceof \Model_PayGateway ? $gw : null;
         } catch (\Throwable) {
             return null;
         }
@@ -377,31 +474,36 @@ class Service implements InjectionAwareInterface
     public function getGatewayConfig(): array
     {
         $gw = $this->getGatewayEntity();
-        if (!$gw instanceof PayGateway) {
+        if (!$gw instanceof \Model_PayGateway) {
             return [];
         }
 
-        $cfg = $gw->getConfig();
+        $cfg = $gw->config ?? [];
+        if (is_string($cfg)) {
+            $decoded = json_decode($cfg, true);
+
+            return is_array($decoded) ? $decoded : [];
+        }
 
         return is_array($cfg) ? $cfg : [];
     }
 
-    public function findInvoiceByHash(string $hash): Invoice
+    public function findInvoiceByHash(string $hash): \Model_Invoice
     {
         $hash = trim($hash);
         if (!preg_match('/^[a-f0-9]{30,60}$/i', $hash)) {
             throw new InformationException('Invalid invoice hash.', [], 4001);
         }
 
-        $invoice = $this->di['em']->getRepository(Invoice::class)->findOneBy(['hash' => $hash]);
-        if (!$invoice instanceof Invoice) {
+        $invoice = $this->di['db']->findOne('Invoice', 'hash = ?', [$hash]);
+        if (!$invoice instanceof \Model_Invoice) {
             throw new InformationException('Invoice not found.', [], 404);
         }
 
         return $invoice;
     }
 
-    public function authorizeInvoiceAccess(Invoice $invoice, \Box\Mod\Invoice\InvoiceOperation $op = \Box\Mod\Invoice\InvoiceOperation::PAYMENT): void
+    public function authorizeInvoiceAccess(\Model_Invoice $invoice, InvoiceOperation $op = InvoiceOperation::PAYMENT): void
     {
         $invoiceService = $this->di['mod_service']('Invoice');
         $invoiceService->checkInvoiceAuth($invoice, $op);
@@ -431,18 +533,31 @@ class Service implements InjectionAwareInterface
         }
     }
 
+    public function getVerifiedAmountForInvoice(int $invoiceId): float
+    {
+        $sum = $this->fetchScalar(
+            "SELECT COALESCE(SUM(`amount`), 0) FROM `pakpay_transactions` WHERE `invoice_id` = ? AND `status` IN ('verified', 'approved', 'paid')",
+            [$invoiceId]
+        );
+
+        return max(0.0, round((float) $sum, 2));
+    }
+
     /**
      * @return array{invoice_total: float, already_paid: float, remaining_due: float, is_paid: bool, is_canceled: bool, currency: string, status: string}
      */
-    public function calculateInvoiceBreakdown(Invoice $invoice): array
+    public function calculateInvoiceBreakdown(\Model_Invoice $invoice): array
     {
+        $this->ensureTablesExist();
         $invoiceService = $this->di['mod_service']('Invoice');
         $total = max(0.0, round((float) $invoiceService->getTotalWithTax($invoice), 2));
-        $status = strtolower((string) $invoice->getStatus());
-        $isPaid = $status === Invoice::STATUS_PAID;
-        $isCanceled = $status === Invoice::STATUS_CANCELED || $invoice->getReplacedByInvoiceId() !== null;
-        $balanceDue = $isPaid ? 0.0 : max(0.0, round((float) $invoiceService->getBalanceDue($invoice), 2));
-        $alreadyPaid = max(0.0, round($total - $balanceDue, 2));
+        $status = strtolower((string) $invoice->status);
+        $isPaid = $status === \Model_Invoice::STATUS_PAID;
+        $isCanceled = $status === \Model_Invoice::STATUS_CANCELED;
+
+        $verifiedSum = $this->getVerifiedAmountForInvoice((int) $invoice->id);
+        $alreadyPaid = $isPaid ? $total : min($total, $verifiedSum);
+        $balanceDue = $isPaid ? 0.0 : max(0.0, round($total - $alreadyPaid, 2));
 
         if (!$isCanceled && !$isPaid && $total > 0 && $balanceDue <= 0.0001) {
             $isPaid = true;
@@ -454,7 +569,7 @@ class Service implements InjectionAwareInterface
             'remaining_due' => $balanceDue,
             'is_paid' => $isPaid,
             'is_canceled' => $isCanceled,
-            'currency' => strtoupper((string) ($invoice->getCurrency() ?: 'PKR')),
+            'currency' => strtoupper((string) ($invoice->currency ?: 'PKR')),
             'status' => $status,
         ];
     }
@@ -530,9 +645,7 @@ class Service implements InjectionAwareInterface
         }
         $sql .= ' ORDER BY `sort_order` ASC, `id` ASC';
 
-        $rows = $this->db()->fetchAllAssociative($sql);
-
-        return array_map(fn (array $row): array => $this->formatAccountRow($row), $rows);
+        return array_map(fn (array $row): array => $this->formatAccountRow($row), $this->fetchAll($sql));
     }
 
     /**
@@ -541,9 +654,9 @@ class Service implements InjectionAwareInterface
     public function getAccount(int $id): ?array
     {
         $this->ensureTablesExist();
-        $row = $this->db()->fetchAssociative('SELECT * FROM `pakpay_accounts` WHERE `id` = ?', [$id]);
+        $row = $this->fetchOneRow('SELECT * FROM `pakpay_accounts` WHERE `id` = ?', [$id]);
 
-        return $row !== false ? $this->formatAccountRow($row) : null;
+        return $row !== null ? $this->formatAccountRow($row) : null;
     }
 
     /**
@@ -555,7 +668,7 @@ class Service implements InjectionAwareInterface
         $id = (int) $row['id'];
         $hasUploadedQr = !empty($row['qr_image_file']) && $this->resolveStoredFile('qrcodes', (string) $row['qr_image_file']) !== null;
         $qrPreviewUrl = $hasUploadedQr
-            ? $this->di['url']->link('/pakpay/qr/' . $id)
+            ? (string) $this->di['url']->link('/pakpay/qr/' . $id)
             : (!empty($row['qr_image_url']) ? QrCodeService::formatImageUrl((string) $row['qr_image_url']) : '');
 
         return [
@@ -640,7 +753,7 @@ class Service implements InjectionAwareInterface
         }
 
         $now = gmdate('Y-m-d H:i:s');
-        $this->db()->insert('pakpay_accounts', [
+        $id = $this->insertRow('pakpay_accounts', [
             'name' => $name,
             'badge' => self::cleanText(isset($data['badge']) ? (string) $data['badge'] : null, 60) ?: 'Active',
             'account_title' => $title,
@@ -656,8 +769,6 @@ class Service implements InjectionAwareInterface
             'created_at' => $now,
             'updated_at' => $now,
         ]);
-
-        $id = (int) $this->db()->lastInsertId();
 
         return $this->getAccount($id) ?? [];
     }
@@ -706,7 +817,7 @@ class Service implements InjectionAwareInterface
             ? self::sanitizeQrImageUrl((string) $data['qr_image_url'])
             : ($existing['qr_image_url'] !== '' ? (string) $existing['qr_image_url'] : null);
 
-        $this->db()->update('pakpay_accounts', [
+        $this->updateRow('pakpay_accounts', [
             'name' => $name,
             'badge' => self::cleanText(isset($data['badge']) ? (string) $data['badge'] : $existing['badge'], 60) ?: 'Active',
             'account_title' => $title,
@@ -751,9 +862,12 @@ class Service implements InjectionAwareInterface
             }
         }
 
-        return $this->db()->delete('pakpay_accounts', ['id' => $id]) > 0;
+        return $this->execSql('DELETE FROM `pakpay_accounts` WHERE `id` = ?', [$id]) > 0;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function toggleAccount(int $id): array
     {
         $existing = $this->getAccount($id);
@@ -762,7 +876,7 @@ class Service implements InjectionAwareInterface
         }
 
         $newState = $existing['is_active'] ? 0 : 1;
-        $this->db()->update('pakpay_accounts', [
+        $this->updateRow('pakpay_accounts', [
             'is_active' => $newState,
             'updated_at' => gmdate('Y-m-d H:i:s'),
         ], ['id' => $id]);
@@ -780,7 +894,7 @@ class Service implements InjectionAwareInterface
     public function getTransactionsForInvoice(int $invoiceId): array
     {
         $this->ensureTablesExist();
-        $rows = $this->db()->fetchAllAssociative(
+        $rows = $this->fetchAll(
             'SELECT * FROM `pakpay_transactions` WHERE `invoice_id` = ? ORDER BY `id` DESC',
             [$invoiceId]
         );
@@ -794,9 +908,9 @@ class Service implements InjectionAwareInterface
     public function getTransaction(int $id): ?array
     {
         $this->ensureTablesExist();
-        $row = $this->db()->fetchAssociative('SELECT * FROM `pakpay_transactions` WHERE `id` = ?', [$id]);
+        $row = $this->fetchOneRow('SELECT * FROM `pakpay_transactions` WHERE `id` = ?', [$id]);
 
-        return $row !== false ? $this->formatTransactionRow($row) : null;
+        return $row !== null ? $this->formatTransactionRow($row) : null;
     }
 
     /**
@@ -835,21 +949,19 @@ class Service implements InjectionAwareInterface
         }
         $sql .= ' ORDER BY `id` DESC LIMIT ' . $limit;
 
-        $rows = $this->db()->fetchAllAssociative($sql, $params);
-        $formatted = array_map(fn (array $row): array => $this->formatTransactionRow($row), $rows);
+        $formatted = array_map(fn (array $row): array => $this->formatTransactionRow($row), $this->fetchAll($sql, $params));
 
-        // Attach live invoice totals/balances in one pass
         $invoiceIds = array_values(array_unique(array_filter(array_map(static fn (array $r): int => (int) $r['invoice_id'], $formatted))));
         $invoiceMap = [];
         if (!empty($invoiceIds)) {
             try {
-                $repo = $this->di['em']->getRepository(Invoice::class);
                 foreach ($invoiceIds as $invId) {
-                    $inv = $repo->find($invId);
-                    if ($inv instanceof Invoice) {
+                    $inv = $this->di['db']->findOne('Invoice', 'id = ?', [$invId]);
+                    if ($inv instanceof \Model_Invoice) {
+                        $nr = (string) ($inv->serie_nr ?: ($inv->nr ?: $invId));
                         $invoiceMap[$invId] = $this->calculateInvoiceBreakdown($inv) + [
-                            'nr' => (string) ($inv->getNr() ?: $invId),
-                            'hash' => (string) ($inv->getHash() ?? ''),
+                            'nr' => $nr,
+                            'hash' => (string) ($inv->hash ?? ''),
                         ];
                     }
                 }
@@ -864,7 +976,7 @@ class Service implements InjectionAwareInterface
             $item['invoice_status'] = $inv['status'] ?? null;
             $item['invoice_remaining'] = $inv['remaining_due'] ?? null;
             $item['invoice_total_live'] = $inv['invoice_total'] ?? $item['invoice_total'];
-            $item['invoice_url'] = $this->di['url']->adminLink('invoice/manage/' . (int) $item['invoice_id']);
+            $item['invoice_url'] = (string) $this->di['url']->adminLink('invoice/manage/' . (int) $item['invoice_id']);
         }
         unset($item);
 
@@ -877,13 +989,12 @@ class Service implements InjectionAwareInterface
     public function getMetrics(): array
     {
         $this->ensureTablesExist();
-        $conn = $this->db();
 
-        $pending = (int) $conn->fetchOne("SELECT COUNT(*) FROM `pakpay_transactions` WHERE `status` IN ('pending_verification', 'pending', 'under_review')");
-        $verified = (int) $conn->fetchOne("SELECT COUNT(*) FROM `pakpay_transactions` WHERE `status` IN ('verified', 'approved', 'paid')");
-        $declined = (int) $conn->fetchOne("SELECT COUNT(*) FROM `pakpay_transactions` WHERE `status` = 'declined'");
-        $total = (int) $conn->fetchOne('SELECT COUNT(*) FROM `pakpay_transactions`');
-        $volumeRows = $conn->fetchAllAssociative("SELECT `currency`, SUM(`amount`) AS total FROM `pakpay_transactions` WHERE `status` IN ('verified', 'approved', 'paid') GROUP BY `currency` ORDER BY total DESC");
+        $pending = (int) $this->fetchScalar("SELECT COUNT(*) FROM `pakpay_transactions` WHERE `status` IN ('pending_verification', 'pending', 'under_review')");
+        $verified = (int) $this->fetchScalar("SELECT COUNT(*) FROM `pakpay_transactions` WHERE `status` IN ('verified', 'approved', 'paid')");
+        $declined = (int) $this->fetchScalar("SELECT COUNT(*) FROM `pakpay_transactions` WHERE `status` = 'declined'");
+        $total = (int) $this->fetchScalar('SELECT COUNT(*) FROM `pakpay_transactions`');
+        $volumeRows = $this->fetchAll("SELECT `currency`, SUM(`amount`) AS total FROM `pakpay_transactions` WHERE `status` IN ('verified', 'approved', 'paid') GROUP BY `currency` ORDER BY total DESC");
 
         $byCurrency = [];
         foreach ($volumeRows as $row) {
@@ -936,7 +1047,7 @@ class Service implements InjectionAwareInterface
             'proof_image' => $proofFile,
             'proof_exists' => $hasProof,
             'proof_is_pdf' => $isPdf,
-            'proof_url' => $hasProof ? $this->di['url']->adminLink('pakpay/receipt/' . $id) : '',
+            'proof_url' => $hasProof ? (string) $this->di['url']->adminLink('pakpay/receipt/' . $id) : '',
             'customer_notes' => (string) ($row['customer_notes'] ?? ''),
             'status' => $status,
             'status_label' => self::getStatusLabel($status, $isPartial),
@@ -977,7 +1088,7 @@ class Service implements InjectionAwareInterface
      * @return array<string, mixed>
      * @throws InformationException
      */
-    public function submitProof(Invoice $invoice, array $input, ?UploadedFile $proofFile = null): array
+    public function submitProof(\Model_Invoice $invoice, array $input, ?UploadedFile $proofFile = null): array
     {
         $this->ensureTablesExist();
 
@@ -1033,42 +1144,29 @@ class Service implements InjectionAwareInterface
             throw new InformationException('Please upload a payment screenshot or PDF receipt.');
         }
 
+        $invoiceId = (int) $invoice->id;
         $storedProof = null;
         if ($proofFile instanceof UploadedFile) {
-            $storedProof = $this->storeUploadedFile($proofFile, 'proofs', 'proof_' . (int) $invoice->getId(), true);
+            $storedProof = $this->storeUploadedFile($proofFile, 'proofs', 'proof_' . $invoiceId, true);
         }
 
         $isPartial = ($submittedAmount < ($remainingDue - 0.01)) || ($breakdown['already_paid'] > 0.01);
         $now = gmdate('Y-m-d H:i:s');
-        $invoiceId = (int) $invoice->getId();
 
-        $conn = $this->db();
-        $txId = $conn->transactional(function (Connection $c) use (
-            $invoice,
-            $invoiceId,
-            $bankName,
-            $submittedAmount,
-            $breakdown,
-            $currency,
-            $isPartial,
-            $trxId,
-            $senderName,
-            $senderAccount,
-            $storedProof,
-            $notes,
-            $now
-        ): int {
-            $dup = $c->fetchOne(
+        $pdo = $this->pdo();
+        $pdo->beginTransaction();
+        try {
+            $dup = $this->fetchScalar(
                 "SELECT `id` FROM `pakpay_transactions` WHERE `invoice_id` = ? AND `transaction_id` = ? AND `status` IN ('pending_verification', 'pending', 'under_review', 'verified', 'approved', 'paid') FOR UPDATE",
                 [$invoiceId, $trxId]
             );
-            if ($dup !== false) {
+            if ($dup !== false && $dup !== null) {
                 throw new InformationException('This Transaction ID has already been submitted for this invoice.');
             }
 
-            $c->insert('pakpay_transactions', [
+            $txId = $this->insertRow('pakpay_transactions', [
                 'invoice_id' => $invoiceId,
-                'client_id' => $invoice->getClientId(),
+                'client_id' => $invoice->client_id !== null ? (int) $invoice->client_id : null,
                 'bank_account_name' => $bankName,
                 'amount' => $submittedAmount,
                 'submitted_amount' => $submittedAmount,
@@ -1087,8 +1185,13 @@ class Service implements InjectionAwareInterface
                 'updated_at' => $now,
             ]);
 
-            return (int) $c->lastInsertId();
-        });
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
 
         return $this->getTransaction($txId) ?? [];
     }
@@ -1098,9 +1201,9 @@ class Service implements InjectionAwareInterface
      *
      * @return array<string, mixed>
      */
-    public function getInvoiceStatusSnapshot(Invoice $invoice): array
+    public function getInvoiceStatusSnapshot(\Model_Invoice $invoice): array
     {
-        $invoiceId = (int) $invoice->getId();
+        $invoiceId = (int) $invoice->id;
         $breakdown = $this->calculateInvoiceBreakdown($invoice);
         $txs = $this->getTransactionsForInvoice($invoiceId);
 
@@ -1131,7 +1234,7 @@ class Service implements InjectionAwareInterface
             'status_label' => $activeTx !== null ? $activeTx['status_label'] : 'Pending Payment',
             'admin_notes' => $activeTx !== null ? $activeTx['admin_notes'] : null,
             'decline_reason' => $activeTx !== null ? $activeTx['decline_reason'] : null,
-            'redirect_url' => $this->di['url']->link('invoice/' . $invoice->getHash()),
+            'redirect_url' => (string) $this->di['url']->link('invoice/' . $invoice->hash),
         ];
     }
 
@@ -1141,7 +1244,7 @@ class Service implements InjectionAwareInterface
 
     /**
      * Approve a PakPay transaction (full, partial, or downgrade-adjusted).
-     * Integrates directly with FOSSBilling 0.8.x Invoice/Transaction entities.
+     * Integrates directly with FOSSBilling 0.8.9 RedBeanPHP Invoice/Transaction models.
      *
      * @return array<string, mixed>
      * @throws InformationException
@@ -1157,8 +1260,8 @@ class Service implements InjectionAwareInterface
         }
 
         $invoiceId = (int) $tx['invoice_id'];
-        $invoice = $this->di['em']->getRepository(Invoice::class)->find($invoiceId);
-        if (!$invoice instanceof Invoice) {
+        $invoice = $this->di['db']->findOne('Invoice', 'id = ?', [$invoiceId]);
+        if (!$invoice instanceof \Model_Invoice) {
             throw new InformationException("Invoice #{$invoiceId} not found.");
         }
 
@@ -1182,7 +1285,7 @@ class Service implements InjectionAwareInterface
         }
 
         $gateway = $this->getGatewayEntity();
-        if (!$gateway instanceof PayGateway) {
+        if (!$gateway instanceof \Model_PayGateway) {
             throw new InformationException('PakPay payment gateway is not installed/enabled in Payment Gateways.');
         }
 
@@ -1191,7 +1294,6 @@ class Service implements InjectionAwareInterface
         $fbTxId = null;
 
         if ($breakdown['is_paid'] || $remaining <= 0.0001) {
-            // Invoice already settled (downgrade or prior settlement)
             $amountForInvoice = 0.0;
             $notes[] = sprintf(
                 'Invoice #%d already had 0.00 remaining (downgrade or prior settlement). %s %s recorded as excess.',
@@ -1200,7 +1302,6 @@ class Service implements InjectionAwareInterface
                 number_format($amount, 2)
             );
         } elseif ($amount > ($remaining + 0.01)) {
-            // Overpayment after downgrade or credit adjustment
             $amountForInvoice = $remaining;
             $excess = round($amount - $remaining, 2);
             $notes[] = sprintf(
@@ -1212,7 +1313,6 @@ class Service implements InjectionAwareInterface
                 number_format($excess, 2)
             );
         } elseif ($amount < ($remaining - 0.01)) {
-            // Partial payment: record STATUS_PROCESSED Transaction so FOSSBilling reduces balance_due natively
             $isPartial = true;
             $newRemaining = round($remaining - $amountForInvoice, 2);
             $notes[] = sprintf(
@@ -1222,38 +1322,50 @@ class Service implements InjectionAwareInterface
                 $currency,
                 number_format($newRemaining, 2)
             );
-
-            $fbTx = $this->createCoreTransaction(
-                $invoice,
-                $gateway,
-                $amountForInvoice,
-                $currency,
-                (string) $tx['transaction_id'],
-                Transaction::STATUS_PROCESSED,
-                sprintf('PakPay partial payment (%s) TRX: %s', (string) $tx['bank_account_name'], (string) $tx['transaction_id'])
-            );
-            $fbTxId = (int) $fbTx->getId();
         }
 
-        // Full remaining settlement: use FOSSBilling's atomic approveOfflineTransaction pipeline
-        if (!$isPartial && $amountForInvoice > 0.0) {
-            $fbTx = $this->createCoreTransaction(
+        if ($amountForInvoice > 0.0) {
+            $fbTxId = $this->createCoreTransaction(
                 $invoice,
                 $gateway,
                 $amountForInvoice,
                 $currency,
                 (string) $tx['transaction_id'],
-                Transaction::STATUS_RECEIVED,
-                sprintf('PakPay payment (%s) TRX: %s', (string) $tx['bank_account_name'], (string) $tx['transaction_id'])
+                $isPartial
+                    ? sprintf('PakPay partial payment (%s) TRX: %s', (string) $tx['bank_account_name'], (string) $tx['transaction_id'])
+                    : sprintf('PakPay payment (%s) TRX: %s', (string) $tx['bank_account_name'], (string) $tx['transaction_id'])
             );
-            $fbTxId = (int) $fbTx->getId();
 
-            $invoiceService = $this->di['mod_service']('Invoice');
-            $invoiceService->approveOfflineTransaction($fbTx);
+            if (!$isPartial) {
+                if ((int) $invoice->gateway_id !== (int) $gateway->id) {
+                    $invoice->gateway_id = (int) $gateway->id;
+                    $invoice->updated_at = date('Y-m-d H:i:s');
+                    $this->di['db']->store($invoice);
+                }
+
+                $invoiceService = $this->di['mod_service']('Invoice');
+                $invoiceService->markAsPaid($invoice, false, true);
+
+                // Credit client wallet if this is an Add Funds / Deposit invoice
+                if (method_exists($invoiceService, 'isInvoiceTypeDeposit') && $invoiceService->isInvoiceTypeDeposit($invoice)) {
+                    $client = $this->di['db']->findOne('Client', 'id = ?', [(int) $invoice->client_id]);
+                    if ($client instanceof \Model_Client) {
+                        $this->di['mod_service']('Client')->addFunds(
+                            $client,
+                            $breakdown['invoice_total'],
+                            'Added funds via PakPay (TRX: ' . (string) $tx['transaction_id'] . ')',
+                            [
+                                'type' => 'transaction',
+                                'rel_id' => $fbTxId,
+                            ]
+                        );
+                    }
+                }
+            }
         }
 
         $now = gmdate('Y-m-d H:i:s');
-        $this->db()->update('pakpay_transactions', [
+        $this->updateRow('pakpay_transactions', [
             'amount' => $amount,
             'submitted_amount' => $tx['submitted_amount'],
             'invoice_total' => $breakdown['invoice_total'],
@@ -1267,8 +1379,10 @@ class Service implements InjectionAwareInterface
             'updated_at' => $now,
         ], ['id' => $id]);
 
-        $this->di['em']->refresh($invoice);
-        $after = $this->calculateInvoiceBreakdown($invoice);
+        $freshInvoice = $this->di['db']->findOne('Invoice', 'id = ?', [$invoiceId]);
+        $after = $freshInvoice instanceof \Model_Invoice
+            ? $this->calculateInvoiceBreakdown($freshInvoice)
+            : ['remaining_due' => 0.0, 'is_paid' => !$isPartial];
         $updated = $this->getTransaction($id) ?? [];
 
         return [
@@ -1282,50 +1396,29 @@ class Service implements InjectionAwareInterface
     }
 
     /**
-     * Create a FOSSBilling core Transaction entity.
+     * Create a FOSSBilling 0.8.9 core Transaction row.
      */
     protected function createCoreTransaction(
-        Invoice $invoice,
-        PayGateway $gateway,
+        \Model_Invoice $invoice,
+        \Model_PayGateway $gateway,
         float $amount,
         string $currency,
         string $txnId,
-        string $status,
         string $note
-    ): Transaction {
-        $em = $this->di['em'];
-        $fbTx = new Transaction();
-        $fbTx->setInvoice($invoice);
-        $fbTx->setGateway($gateway);
-        $fbTx->setTxnId($txnId);
-        $fbTx->setAmount(number_format($amount, 2, '.', ''));
-        $fbTx->setCurrency($currency);
-        $fbTx->setStatus($status);
-        $fbTx->setNote($note);
-        $fbTx->setType('PakPay Manual Verification');
-        $fbTx->setGatewayCompletionState(
-            $status === Transaction::STATUS_PROCESSED
-                ? Transaction::GATEWAY_COMPLETION_DONE
-                : Transaction::GATEWAY_COMPLETION_PENDING
-        );
+    ): int {
+        $tx = $this->di['db']->dispense('Transaction');
+        $tx->invoice_id = (int) $invoice->id;
+        $tx->gateway_id = (int) $gateway->id;
+        $tx->txn_id = $txnId;
+        $tx->amount = number_format($amount, 2, '.', '');
+        $tx->currency = $currency;
+        $tx->status = \Model_Transaction::STATUS_PROCESSED;
+        $tx->note = $note;
+        $tx->type = 'PakPay Manual Verification';
+        $tx->created_at = date('Y-m-d H:i:s');
+        $tx->updated_at = date('Y-m-d H:i:s');
 
-        $em->persist($fbTx);
-        $em->flush();
-
-        return $fbTx;
-    }
-
-    /**
-     * Keep PakPay audit table synced if admin approves through FOSSBilling's native Transactions screen.
-     */
-    public function markMatchingTransactionVerified(int $invoiceId, string $txnId): void
-    {
-        $this->ensureTablesExist();
-        $now = gmdate('Y-m-d H:i:s');
-        $this->db()->executeStatement(
-            "UPDATE `pakpay_transactions` SET `status` = 'verified', `is_partial` = 0, `decline_reason` = NULL, `reviewed_at` = ?, `updated_at` = ? WHERE `invoice_id` = ? AND `transaction_id` = ? AND `status` IN ('pending_verification', 'pending', 'under_review', 'flagged')",
-            [$now, $now, $invoiceId, $txnId]
-        );
+        return (int) $this->di['db']->store($tx);
     }
 
     /**
@@ -1344,7 +1437,7 @@ class Service implements InjectionAwareInterface
 
         $cleanReason = self::cleanText($reason, 500) ?: 'Transaction details could not be verified.';
         $now = gmdate('Y-m-d H:i:s');
-        $this->db()->update('pakpay_transactions', [
+        $this->updateRow('pakpay_transactions', [
             'status' => self::STATUS_DECLINED,
             'decline_reason' => $cleanReason,
             'reviewed_by' => $adminId,
@@ -1375,7 +1468,7 @@ class Service implements InjectionAwareInterface
         }
 
         $now = gmdate('Y-m-d H:i:s');
-        $this->db()->update('pakpay_transactions', [
+        $this->updateRow('pakpay_transactions', [
             'status' => self::STATUS_FLAGGED,
             'admin_notes' => $cleanNote,
             'reviewed_by' => $adminId,
@@ -1423,12 +1516,13 @@ class Service implements InjectionAwareInterface
     /**
      * @param array<string, mixed> $config
      */
-    public function renderCheckoutHtml(Invoice $invoice, array $config): string
+    public function renderCheckoutHtml(\Model_Invoice $invoice, array $config): string
     {
         $this->ensureTablesExist();
 
-        $invoiceId = (int) $invoice->getId();
-        $invoiceHash = (string) $invoice->getHash();
+        $invoiceId = (int) $invoice->id;
+        $invoiceHash = (string) $invoice->hash;
+        $invoiceNr = (string) ($invoice->serie_nr ?: ($invoice->nr ?: $invoiceId));
         $breakdown = $this->calculateInvoiceBreakdown($invoice);
         $accounts = $this->getAccountsForInvoice($breakdown['remaining_due'], $breakdown['currency'], $invoiceId);
         $transactions = $this->getTransactionsForInvoice($invoiceId);
@@ -1447,14 +1541,12 @@ class Service implements InjectionAwareInterface
         $latestTx = $pendingTxs[0] ?? ($transactions[0] ?? null);
         $pendingSum = round(array_sum(array_column($pendingTxs, 'amount')), 2);
 
-        // WhatsApp links (Pre-Payment query + Post-Payment screenshot proof)
         $rawPhone = isset($config['whatsapp_number']) ? (string) $config['whatsapp_number'] : '';
         $cleanPhone = (string) preg_replace('/[^0-9]/', '', $rawPhone);
         $whatsappPrePayUrl = null;
         $whatsappPostPayUrl = null;
 
         if ($cleanPhone !== '') {
-            $invLabel = (string) ($invoice->getNr() ?: $invoiceId);
             $remFormatted = number_format($breakdown['remaining_due'], 2);
             $postAmount = ($latestTx !== null && (float) $latestTx['amount'] > 0)
                 ? number_format((float) $latestTx['amount'], 2)
@@ -1462,7 +1554,7 @@ class Service implements InjectionAwareInterface
 
             $preMsg = sprintf(
                 'Assalam-o-Alaikum! I have a query regarding Invoice #%s (%s %s).',
-                $invLabel,
+                $invoiceNr,
                 $remFormatted,
                 $breakdown['currency']
             );
@@ -1470,7 +1562,7 @@ class Service implements InjectionAwareInterface
 
             $postMsg = sprintf(
                 "Assalam-o-Alaikum! I have sent payment for Invoice #%s (%s %s).\nTRX ID: %s\nSender: %s",
-                $invLabel,
+                $invoiceNr,
                 $postAmount,
                 $breakdown['currency'],
                 $latestTx !== null ? (string) $latestTx['transaction_id'] : '[TRX]',
@@ -1488,7 +1580,7 @@ class Service implements InjectionAwareInterface
 
         return CheckoutRenderer::render([
             'invoice_id' => $invoiceId,
-            'invoice_nr' => (string) ($invoice->getNr() ?: $invoiceId),
+            'invoice_nr' => $invoiceNr,
             'invoice_hash' => $invoiceHash,
             'invoice_url' => (string) $url->link('invoice/' . $invoiceHash),
             'submit_url' => (string) $url->link('pakpay/submit/' . $invoiceHash),

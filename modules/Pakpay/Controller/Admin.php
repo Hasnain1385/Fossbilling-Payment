@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace Box\Mod\Pakpay\Controller;
 
 use Box\Mod\Pakpay\Service;
-use FOSSBilling\Core\Container\InjectionAwareInterface;
-use FOSSBilling\Core\Exception\InformationException;
-use FOSSBilling\Core\Http\App;
+use FOSSBilling\InformationException;
+use FOSSBilling\InjectionAwareInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -48,7 +47,7 @@ class Admin implements InjectionAwareInterface
         ];
     }
 
-    public function register(App &$app): void
+    public function register(\Box_App &$app): void
     {
         $app->get('/pakpay', 'get_index', [], static::class);
         $app->get('/pakpay/', 'get_index', [], static::class);
@@ -57,7 +56,7 @@ class Admin implements InjectionAwareInterface
         $app->post('/pakpay/account/save', 'post_account_save', [], static::class);
     }
 
-    public function get_index(App $app): string
+    public function get_index(\Box_App $app): string
     {
         $this->di['is_admin_logged'];
         $this->di['mod_service']('Staff')->checkPermissionsAndThrowException('pakpay', 'view');
@@ -93,9 +92,9 @@ class Admin implements InjectionAwareInterface
             'accounts' => $accounts,
             'accounts_json' => json_encode($accounts, $jsonFlags),
             'gateway_installed' => $gateway !== null,
-            'gateway_enabled' => $gateway !== null && $gateway->isEnabled(),
+            'gateway_enabled' => $gateway !== null && !empty($gateway->enabled),
             'gateway_url' => $gateway !== null
-                ? $this->di['url']->adminLink('invoice/gateway/' . $gateway->getId())
+                ? $this->di['url']->adminLink('invoice/gateway/' . $gateway->id)
                 : $this->di['url']->adminLink('invoice/gateways'),
             'github_repo' => (string) ($gatewayConfig['github_repo'] ?? ''),
             'csrf_token' => $service->getOrCreateCsrfToken(),
@@ -106,7 +105,7 @@ class Admin implements InjectionAwareInterface
     /**
      * Save (create or update) a bank account with optional static QR image upload.
      */
-    public function post_account_save(App $app): Response
+    public function post_account_save(\Box_App $app): Response
     {
         $this->di['is_admin_logged'];
         $this->di['mod_service']('Staff')->checkPermissionsAndThrowException('pakpay', 'manage');
@@ -152,7 +151,7 @@ class Admin implements InjectionAwareInterface
             ]);
         } catch (InformationException $e) {
             return new JsonResponse(['success' => false, 'message' => $e->getMessage()], 422);
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return new JsonResponse(['success' => false, 'message' => 'Failed to save bank account.'], 500);
         }
     }
@@ -160,7 +159,7 @@ class Admin implements InjectionAwareInterface
     /**
      * Securely stream or download an uploaded payment receipt for authenticated admins only.
      */
-    public function get_receipt(App $app, string $id): Response
+    public function get_receipt(\Box_App $app, string $id): Response
     {
         $this->di['is_admin_logged'];
         $this->di['mod_service']('Staff')->checkPermissionsAndThrowException('pakpay', 'view');

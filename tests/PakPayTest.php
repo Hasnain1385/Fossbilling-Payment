@@ -7,15 +7,13 @@ declare(strict_types=1);
  * Run: php tests/PakPayTest.php
  */
 
-namespace FOSSBilling\Core\Container {
+namespace FOSSBilling {
     interface InjectionAwareInterface
     {
         public function setDi(\Pimple\Container $di): void;
         public function getDi(): ?\Pimple\Container;
     }
-}
 
-namespace FOSSBilling\Core\Exception {
     class InformationException extends \Exception
     {
         public function __construct(string $message = '', array $params = [], int $code = 0)
@@ -25,25 +23,32 @@ namespace FOSSBilling\Core\Exception {
     }
 }
 
-namespace FOSSBilling\Core\Api {
+namespace FOSSBilling\Api {
     class Proxy {}
 }
 
-namespace Box\Mod\Invoice\Entity {
-    class Invoice
+namespace Box\Mod\Invoice {
+    enum InvoiceOperation
+    {
+        case READ;
+        case PAYMENT;
+    }
+}
+
+namespace {
+    class Model_Invoice
     {
         public const STATUS_UNPAID = 'unpaid';
         public const STATUS_PAID = 'paid';
         public const STATUS_CANCELED = 'canceled';
     }
-    class PayGateway {}
-    class Transaction
+    class Model_PayGateway {}
+    class Model_Transaction
     {
         public const STATUS_RECEIVED = 'received';
         public const STATUS_PROCESSED = 'processed';
-        public const GATEWAY_COMPLETION_DONE = 0;
-        public const GATEWAY_COMPLETION_PENDING = 1;
     }
+    class Model_Client {}
 }
 
 namespace {
@@ -100,10 +105,10 @@ namespace {
     echo "\n2. Module Manifest\n";
     $manifest = json_decode((string) file_get_contents($root . '/modules/Pakpay/manifest.json'), true);
     assertTrue(is_array($manifest), 'manifest.json is valid JSON');
-    assertSame(1, $manifest['manifest_version'] ?? null, 'manifest_version is 1');
     assertSame('pakpay', $manifest['id'] ?? null, 'manifest id is pakpay');
-    assertSame('module', $manifest['type'] ?? null, 'manifest type is module');
-    assertSame('>=0.8.0', $manifest['requires']['fossbilling'] ?? null, 'requires FOSSBilling >=0.8.0');
+    assertSame('mod', $manifest['type'] ?? null, 'manifest type is mod (FOSSBilling 0.8.9)');
+    assertSame('1.0.1', $manifest['version'] ?? null, 'manifest version is 1.0.1');
+    assertSame('icon.svg', $manifest['icon_url'] ?? null, 'manifest icon_url is local icon.svg');
 
     // 3. QR Code Service
     echo "\n3. QrCodeService\n";

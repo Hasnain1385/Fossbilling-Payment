@@ -9,7 +9,7 @@ declare(strict_types=1);
  */
 class Payment_Adapter_PakPay
 {
-    public const VERSION = '1.0.0';
+    public const VERSION = '1.0.1';
     public const GATEWAY_CODE = 'PakPay';
 
     protected ?\Pimple\Container $di = null;
@@ -39,6 +39,7 @@ class Payment_Adapter_PakPay
 
     /**
      * Gateway configuration schema rendered in FOSSBilling Admin -> System -> Payment Gateways.
+     * Note: Bank accounts and QR codes are managed under Invoices -> PakPay -> Bank Accounts.
      *
      * @return array<string, mixed>
      */
@@ -48,7 +49,7 @@ class Payment_Adapter_PakPay
             'can_load_in_iframe' => false,
             'supports_one_time_payments' => true,
             'supports_subscriptions' => false,
-            'description' => 'Accept Pakistani bank & mobile wallet payments (Raast, Meezan, Easypaisa, JazzCash, SadaPay, NayaPay) with scanned static QR codes, partial payment & downgrade support, WhatsApp/Discord support buttons, and manual admin verification.',
+            'description' => 'Accept Pakistani bank & mobile wallet payments (Raast, Meezan, Easypaisa, JazzCash, SadaPay, NayaPay) with scanned static QR codes, partial payment & downgrade support, WhatsApp/Discord support buttons, and manual admin verification. Manage bank accounts, QR images, and payment proofs under Invoices -> PakPay.',
             'logo' => [
                 'logo' => 'logo.png',
                 'height' => '50px',
@@ -108,16 +109,18 @@ class Payment_Adapter_PakPay
     /**
      * Render minimal interactive checkout HTML inside FOSSBilling invoice payment page.
      *
+     * Accepts both FOSSBilling\Api\Proxy (0.8.x stable) and FOSSBilling\Core\Api\Proxy (future main).
+     *
      * @throws Payment_Exception
      */
-    public function getHtml(\FOSSBilling\Core\Api\Proxy $api_admin, int $invoice_id, bool $subscription): string
+    public function getHtml($api_admin, int $invoice_id, bool $subscription): string
     {
         if (!$this->di instanceof \Pimple\Container) {
             throw new Payment_Exception('Payment adapter dependency container is not initialized.');
         }
 
-        $invoice = $this->di['em']->getRepository(\Box\Mod\Invoice\Entity\Invoice::class)->find($invoice_id);
-        if (!$invoice instanceof \Box\Mod\Invoice\Entity\Invoice) {
+        $invoice = $this->di['db']->findOne('Invoice', 'id = ?', [$invoice_id]);
+        if (!$invoice instanceof \Model_Invoice) {
             throw new Payment_Exception('Invoice not found.');
         }
 
@@ -132,41 +135,12 @@ class Payment_Adapter_PakPay
     }
 
     /**
-     * Support approving an offline transaction from FOSSBilling's native Admin -> Transactions view.
+     * Manual payments must be approved by an administrator via Invoices -> PakPay.
      *
      * @throws Payment_Exception
      */
-    public function approveTransaction(\FOSSBilling\Core\Api\Proxy $api_admin, int $id, int $gateway_id): bool
+    public function processTransaction($api_admin, int $id, array $data, int $gateway_id): bool
     {
-        if (!$this->di instanceof \Pimple\Container) {
-            throw new Payment_Exception('Payment adapter dependency container is not initialized.');
-        }
-
-        $tx = $this->di['em']->getRepository(\Box\Mod\Invoice\Entity\Transaction::class)->find($id);
-        if (!$tx instanceof \Box\Mod\Invoice\Entity\Transaction) {
-            throw new Payment_Exception('Transaction not found.', [], 7010);
-        }
-
-        $gateway = $tx->getGateway();
-        if (!$gateway instanceof \Box\Mod\Invoice\Entity\PayGateway) {
-            throw new Payment_Exception('Transaction is not linked to a payment gateway.', [], 7011);
-        }
-
-        $approved = (bool) $this->di['mod_service']('Invoice')->approveOfflineTransaction($tx);
-
-        if ($approved && $tx->getInvoice() !== null && $tx->getTxnId() !== null) {
-            try {
-                /** @var \Box\Mod\Pakpay\Service $pakpayService */
-                $pakpayService = $this->di['mod_service']('Pakpay');
-                $pakpayService->markMatchingTransactionVerified(
-                    (int) $tx->getInvoice()->getId(),
-                    (string) $tx->getTxnId()
-                );
-            } catch (\Throwable) {
-                // Non-fatal sync: core invoice approval already committed.
-            }
-        }
-
-        return $approved;
+        throw new Payment_Exception('PakPay payments require manual administrator verification under Invoices -> PakPay.');
     }
 }

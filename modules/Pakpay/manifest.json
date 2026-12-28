@@ -1,20 +1,12 @@
 {
-  "manifest_version": 1,
-  "type": "module",
   "id": "pakpay",
+  "type": "mod",
   "name": "PakPay",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Pakistani Bank Transfer, Mobile Wallet & QR Payment Gateway (Raast, Meezan, Easypaisa, JazzCash, SadaPay, NayaPay) with static/dynamic QR codes, partial payment & downgrade support, WhatsApp/Discord buttons, manual admin verification, and in-place GitHub updates.",
-  "author": {
-    "name": "Nain Digital Services (Hasnain1385)",
-    "url": "https://github.com/Hasnain1385"
-  },
+  "author": "Nain Digital Services (Hasnain1385)",
+  "author_url": "https://github.com/Hasnain1385",
   "license": "MIT",
   "homepage_url": "https://github.com/Hasnain1385/Fossbilling-Payment",
-  "icon_url": "https://raw.githubusercontent.com/Hasnain1385/Fossbilling-Payment/main/logo.png",
-  "requires": {
-    "fossbilling": ">=0.8.0",
-    "php": ">=8.2",
-    "modules": {}
-  }
+  "icon_url": "icon.svg"
 }

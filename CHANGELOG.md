@@ -2,6 +2,15 @@
 
 All notable changes to **PakPay for FOSSBilling** will be documented in this file.
 
+## [1.0.1] - 2026-12-28
+
+### Fixed
+- Aligned all module and adapter namespaces/APIs with released **FOSSBilling 0.8.9** (`FOSSBilling\Api\Proxy`, `FOSSBilling\InjectionAwareInterface`, `FOSSBilling\Api\AbstractApi`, `FOSSBilling\InformationException`, `Box_App`, RedBeanPHP `Model_Invoice` / `Model_PayGateway` / `Model_Transaction`, and `$di['pdo']`).
+- Made `Payment_Adapter_PakPay::getHtml($api_admin, int $invoice_id, bool $subscription)` accept both `FOSSBilling\Api\Proxy` and future `FOSSBilling\Core\Api\Proxy`.
+- Added `manifest.json` `"type": "mod"` and local `icon.svg` matching FOSSBilling 0.8.9 module loader expectations.
+- Clarified in the gateway description that bank accounts, QR images, and payment proofs are managed under **Invoices → PakPay**.
+- Added deposit/Add Funds wallet crediting via `Client\Service::addFunds()` when approving deposit invoices.
+
 ## [1.0.0] - 2026-12-28
 
 ### Added

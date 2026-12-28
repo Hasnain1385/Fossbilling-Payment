@@ -6,9 +6,8 @@ namespace Box\Mod\Pakpay\Controller;
 
 use Box\Mod\Invoice\InvoiceOperation;
 use Box\Mod\Pakpay\Service;
-use FOSSBilling\Core\Container\InjectionAwareInterface;
-use FOSSBilling\Core\Exception\InformationException;
-use FOSSBilling\Core\Http\App;
+use FOSSBilling\InformationException;
+use FOSSBilling\InjectionAwareInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -29,7 +28,7 @@ class Client implements InjectionAwareInterface
         return $this->di;
     }
 
-    public function register(App &$app): void
+    public function register(\Box_App &$app): void
     {
         $app->post('/pakpay/submit/:hash', 'post_submit', ['hash' => '[a-fA-F0-9]{30,60}'], static::class);
         $app->get('/pakpay/status/:hash', 'get_status', ['hash' => '[a-fA-F0-9]{30,60}'], static::class);
@@ -39,7 +38,7 @@ class Client implements InjectionAwareInterface
     /**
      * Handle customer payment proof submission (supports multipart file upload + partial payments).
      */
-    public function post_submit(App $app, string $hash): Response
+    public function post_submit(\Box_App $app, string $hash): Response
     {
         $request = $app->getRequest();
         /** @var Service $service */
@@ -88,7 +87,7 @@ class Client implements InjectionAwareInterface
     /**
      * Real-time status polling endpoint for customer checkout.
      */
-    public function get_status(App $app, string $hash): Response
+    public function get_status(\Box_App $app, string $hash): Response
     {
         /** @var Service $service */
         $service = $this->di['mod_service']('Pakpay');
@@ -109,7 +108,7 @@ class Client implements InjectionAwareInterface
     /**
      * Stream an uploaded static QR image for active bank accounts (or admins previewing inactive ones).
      */
-    public function get_qr(App $app, string $id): Response
+    public function get_qr(\Box_App $app, string $id): Response
     {
         /** @var Service $service */
         $service = $this->di['mod_service']('Pakpay');

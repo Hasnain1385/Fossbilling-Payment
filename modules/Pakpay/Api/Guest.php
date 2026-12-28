@@ -6,8 +6,8 @@ namespace Box\Mod\Pakpay\Api;
 
 use Box\Mod\Invoice\InvoiceOperation;
 use Box\Mod\Pakpay\Service;
-use FOSSBilling\Core\Api\AbstractApi;
-use FOSSBilling\Core\Exception\InformationException;
+use FOSSBilling\Api\AbstractApi;
+use FOSSBilling\InformationException;
 
 class Guest extends AbstractApi
 {
