@@ -5,7 +5,136 @@
 {% block meta_title %}{{ 'PakPay'|trans }}{% endblock %}
 
 {% block content %}
-<div id="pakpayAdminApp"
+<style>
+    .pp-adm, .pp-adm *, .pp-adm *::before, .pp-adm *::after { box-sizing: border-box; }
+    .pp-adm { width: 100%; min-width: 0; }
+    .pp-adm-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        width: 100%;
+        min-width: 0;
+    }
+    .pp-adm-header-title { flex: 1 1 240px; min-width: 0; }
+    .pp-adm-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; flex-shrink: 0; }
+    .pp-adm-stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1rem;
+        width: 100%;
+    }
+    @media (max-width: 991.98px) {
+        .pp-adm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 479.98px) {
+        .pp-adm-stats { grid-template-columns: minmax(0, 1fr); }
+    }
+    .pp-adm-stat {
+        min-width: 0;
+        padding: 1rem;
+        border: 1px solid var(--tblr-border-color, var(--bs-border-color, rgba(128, 128, 128, 0.25)));
+        border-radius: var(--tblr-border-radius, var(--bs-border-radius, 0.375rem));
+        background-color: var(--tblr-bg-surface-secondary, var(--bs-tertiary-bg, rgba(128, 128, 128, 0.05)));
+        overflow-wrap: anywhere;
+    }
+    .pp-adm-stat-val {
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+    .pp-adm-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.75rem 1.25rem;
+        margin: 0;
+        border-bottom: 1px solid var(--tblr-border-color, var(--bs-border-color, rgba(128, 128, 128, 0.25)));
+        list-style: none;
+    }
+    .pp-adm-tabs .nav-link {
+        margin: 0 !important;
+        white-space: nowrap;
+    }
+    .pp-adm-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid var(--tblr-border-color, var(--bs-border-color, rgba(128, 128, 128, 0.25)));
+    }
+    .pp-adm-accounts {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+        width: 100%;
+    }
+    @media (max-width: 991.98px) {
+        .pp-adm-accounts { grid-template-columns: minmax(0, 1fr); }
+    }
+    .pp-adm-acc-card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 1rem;
+        min-width: 0;
+        padding: 1.15rem;
+        border: 1px solid var(--tblr-border-color, var(--bs-border-color, rgba(128, 128, 128, 0.25)));
+        border-radius: var(--tblr-border-radius, var(--bs-border-radius, 0.375rem));
+        background-color: var(--tblr-bg-surface, var(--bs-body-bg, transparent));
+    }
+    .pp-adm-acc-card.is-disabled { opacity: 0.72; }
+    .pp-adm-acc-top {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 1rem;
+        align-items: start;
+        min-width: 0;
+    }
+    .pp-adm-acc-info { min-width: 0; overflow-wrap: anywhere; }
+    .pp-adm-acc-qr {
+        width: 76px;
+        height: 76px;
+        padding: 4px;
+        border: 1px solid var(--tblr-border-color, var(--bs-border-color, rgba(128, 128, 128, 0.25)));
+        border-radius: var(--tblr-border-radius, var(--bs-border-radius, 0.375rem));
+        background: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+    }
+    .pp-adm-acc-qr img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .pp-adm-acc-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid var(--tblr-border-color, var(--bs-border-color, rgba(128, 128, 128, 0.25)));
+    }
+    .pp-adm-form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+        width: 100%;
+    }
+    @media (max-width: 767.98px) {
+        .pp-adm-form-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    .pp-adm-field { min-width: 0; }
+    .pp-adm-field-full { grid-column: 1 / -1; min-width: 0; }
+    .pp-adm-table-wrap { width: 100%; overflow-x: auto; }
+    .pp-adm-table-wrap table { width: 100%; margin: 0; border-collapse: collapse; }
+    .pp-adm-table-wrap th, .pp-adm-table-wrap td { vertical-align: middle; overflow-wrap: anywhere; }
+</style>
+
+<div id="pakpayAdminApp" class="pp-adm"
      data-csrf="{{ csrf_token }}"
      data-save-account-url="{{ save_account_url }}"
      data-api-tx-list="{{ 'pakpay/transaction_list'|api_url }}"
@@ -22,12 +151,12 @@
 
     <div class="card">
         <div class="card-header">
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 w-100">
-                <div style="min-width: 0;">
+            <div class="pp-adm-header">
+                <div class="pp-adm-header-title">
                     <h3 class="card-title mb-0">{{ 'PakPay'|trans }} <span class="badge bg-secondary-lt ms-1">v{{ version }}</span></h3>
                     <p class="card-subtitle text-muted mb-0">{{ 'Bank accounts, QR codes, payment verifications, and updates.'|trans }}</p>
                 </div>
-                <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+                <div class="pp-adm-header-actions">
                     <a href="{{ gateway_url }}" class="btn btn-outline-secondary btn-sm">{{ 'Gateway Settings'|trans }}</a>
                     <button type="button" class="btn btn-primary btn-sm" id="ppAddAccountBtn">{{ 'Add Account'|trans }}</button>
                 </div>
@@ -47,73 +176,63 @@
         <div id="ppAdminAlert" class="alert rounded-0 mb-0 border-start-0 border-end-0 d-none" role="alert"></div>
 
         <!-- Summary Strip -->
-        <div class="card-body border-bottom py-3">
-            <div class="row g-3">
-                <div class="col-6 col-lg-3">
-                    <div class="border rounded p-3 h-100 bg-body-tertiary">
-                        <div class="text-muted small text-uppercase fw-semibold mb-1">{{ 'Pending'|trans }}</div>
-                        <div class="fs-3 fw-bold text-break {{ metrics.pending_count > 0 ? 'text-warning' : '' }}" id="ppMetricPending">{{ metrics.pending_count }}</div>
-                    </div>
+        <div class="card-body border-bottom">
+            <div class="pp-adm-stats">
+                <div class="pp-adm-stat">
+                    <div class="text-muted small text-uppercase fw-semibold mb-1">{{ 'Pending'|trans }}</div>
+                    <div class="pp-adm-stat-val {{ metrics.pending_count > 0 ? 'text-warning' : '' }}" id="ppMetricPending">{{ metrics.pending_count }}</div>
                 </div>
-                <div class="col-6 col-lg-3">
-                    <div class="border rounded p-3 h-100 bg-body-tertiary">
-                        <div class="text-muted small text-uppercase fw-semibold mb-1">{{ 'Verified Volume'|trans }}</div>
-                        <div class="fs-3 fw-bold text-success text-break" id="ppMetricVolume">{{ metrics.verified_currency }} {{ metrics.verified_total_formatted }}</div>
-                    </div>
+                <div class="pp-adm-stat">
+                    <div class="text-muted small text-uppercase fw-semibold mb-1">{{ 'Verified Volume'|trans }}</div>
+                    <div class="pp-adm-stat-val text-success" id="ppMetricVolume">{{ metrics.verified_currency }} {{ metrics.verified_total_formatted }}</div>
                 </div>
-                <div class="col-6 col-lg-3">
-                    <div class="border rounded p-3 h-100 bg-body-tertiary">
-                        <div class="text-muted small text-uppercase fw-semibold mb-1">{{ 'Verified'|trans }}</div>
-                        <div class="fs-3 fw-bold text-break" id="ppMetricVerified">{{ metrics.verified_count }}</div>
-                    </div>
+                <div class="pp-adm-stat">
+                    <div class="text-muted small text-uppercase fw-semibold mb-1">{{ 'Verified'|trans }}</div>
+                    <div class="pp-adm-stat-val" id="ppMetricVerified">{{ metrics.verified_count }}</div>
                 </div>
-                <div class="col-6 col-lg-3">
-                    <div class="border rounded p-3 h-100 bg-body-tertiary">
-                        <div class="text-muted small text-uppercase fw-semibold mb-1">{{ 'Total'|trans }}</div>
-                        <div class="fs-3 fw-bold text-muted text-break" id="ppMetricTotal">{{ metrics.total_count }}</div>
-                    </div>
+                <div class="pp-adm-stat">
+                    <div class="text-muted small text-uppercase fw-semibold mb-1">{{ 'Total'|trans }}</div>
+                    <div class="pp-adm-stat-val text-muted" id="ppMetricTotal">{{ metrics.total_count }}</div>
                 </div>
             </div>
         </div>
 
-        <!-- Tabs -->
-        <div class="card-header bg-transparent pt-2 pb-0 border-bottom">
-            <ul class="nav nav-tabs card-header-tabs" role="tablist">
-                <li class="nav-item">
-                    <a class="nav-link {{ tab == 'transactions' ? 'active' : '' }}" href="#pp-tab-tx" data-bs-toggle="tab" role="tab">
-                        {{ 'Verifications'|trans }}
-                        <span class="badge bg-warning-lt ms-1 {{ metrics.pending_count > 0 ? '' : 'd-none' }}" id="ppTabPendingBadge">{{ metrics.pending_count }}</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link {{ tab == 'accounts' ? 'active' : '' }}" href="#pp-tab-acc" data-bs-toggle="tab" role="tab">{{ 'Bank Accounts'|trans }}</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link {{ tab == 'settings' ? 'active' : '' }}" href="#pp-tab-set" data-bs-toggle="tab" role="tab">{{ 'Settings'|trans }}</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link {{ tab == 'updates' ? 'active' : '' }}" href="#pp-tab-upd" data-bs-toggle="tab" role="tab">{{ 'Updates'|trans }}</a>
-                </li>
-            </ul>
-        </div>
+        <!-- Tabs (nav-pills without Tabler negative margins) -->
+        <ul class="nav nav-pills pp-adm-tabs" role="tablist">
+            <li class="nav-item">
+                <a class="nav-link {{ tab == 'transactions' ? 'active' : '' }}" href="#pp-tab-tx" data-bs-toggle="tab" role="tab">
+                    {{ 'Verifications'|trans }}
+                    <span class="badge bg-warning-lt ms-1 {{ metrics.pending_count > 0 ? '' : 'd-none' }}" id="ppTabPendingBadge">{{ metrics.pending_count }}</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {{ tab == 'accounts' ? 'active' : '' }}" href="#pp-tab-acc" data-bs-toggle="tab" role="tab">{{ 'Bank Accounts'|trans }}</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {{ tab == 'settings' ? 'active' : '' }}" href="#pp-tab-set" data-bs-toggle="tab" role="tab">{{ 'Settings'|trans }}</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {{ tab == 'updates' ? 'active' : '' }}" href="#pp-tab-upd" data-bs-toggle="tab" role="tab">{{ 'Updates'|trans }}</a>
+            </li>
+        </ul>
 
         <div class="tab-content">
             <!-- TAB 1: VERIFICATIONS -->
             <div class="tab-pane {{ tab == 'transactions' ? 'active show' : '' }}" id="pp-tab-tx" role="tabpanel">
-                <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="pp-adm-toolbar">
                     <div class="btn-group btn-group-sm" role="group" id="ppStatusFilter">
                         <button type="button" class="btn {{ current_status == 'all' ? 'btn-primary' : 'btn-outline-secondary' }}" data-status="all">{{ 'All'|trans }}</button>
                         <button type="button" class="btn {{ current_status == 'pending' ? 'btn-primary' : 'btn-outline-secondary' }}" data-status="pending">{{ 'Pending'|trans }}</button>
                         <button type="button" class="btn {{ current_status == 'verified' ? 'btn-primary' : 'btn-outline-secondary' }}" data-status="verified">{{ 'Verified'|trans }}</button>
                         <button type="button" class="btn {{ current_status == 'declined' ? 'btn-primary' : 'btn-outline-secondary' }}" data-status="declined">{{ 'Declined'|trans }}</button>
                     </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <input type="text" class="form-control form-control-sm" id="ppTxSearch" value="{{ search }}" placeholder="{{ 'Invoice, TRX, sender...'|trans }}" style="width: 210px;">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <input type="text" class="form-control form-control-sm" id="ppTxSearch" value="{{ search }}" placeholder="{{ 'Invoice, TRX, sender...'|trans }}" style="width: 210px; max-width: 100%;">
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="ppRefreshTxBtn">{{ 'Refresh'|trans }}</button>
                     </div>
                 </div>
 
-                <div class="table-responsive">
+                <div class="pp-adm-table-wrap">
                     <table class="table table-vcenter card-table table-hover mb-0">
                         <thead>
                             <tr>
@@ -136,41 +255,41 @@
 
             <!-- TAB 2: BANK ACCOUNTS -->
             <div class="tab-pane {{ tab == 'accounts' ? 'active show' : '' }}" id="pp-tab-acc" role="tabpanel">
-                <div class="p-3">
-                    <div class="row g-3" id="ppAccountsGrid">
-                        <div class="col-12 text-center text-muted py-4">{{ 'Loading accounts...'|trans }}</div>
+                <div class="card-body">
+                    <div class="pp-adm-accounts" id="ppAccountsGrid">
+                        <div class="text-center text-muted py-4" style="grid-column: 1 / -1;">{{ 'Loading accounts...'|trans }}</div>
                     </div>
                 </div>
             </div>
 
             <!-- TAB 3: GATEWAY SETTINGS -->
             <div class="tab-pane {{ tab == 'settings' ? 'active show' : '' }}" id="pp-tab-set" role="tabpanel">
-                <div class="p-4">
+                <div class="card-body">
                     <form id="ppSettingsForm">
-                        <div class="row g-3">
-                            <div class="col-md-6">
+                        <div class="pp-adm-form-grid">
+                            <div class="pp-adm-field">
                                 <label class="form-label" for="ppIdxTitle">{{ 'Gateway Display Name'|trans }}</label>
                                 <input type="text" class="form-control" id="ppIdxTitle" name="gateway_title" maxlength="120" value="{{ settings.gateway_title }}" placeholder="Bank Transfer / Mobile Wallet &amp; QR">
                             </div>
-                            <div class="col-md-6">
+                            <div class="pp-adm-field">
                                 <label class="form-label" for="ppIdxWa">{{ 'Support WhatsApp Number'|trans }}</label>
                                 <input type="text" class="form-control" id="ppIdxWa" name="whatsapp_number" maxlength="40" value="{{ settings.whatsapp_number }}" placeholder="+923001234567">
                                 <div class="form-text">{{ 'Leave empty to hide WhatsApp buttons.'|trans }}</div>
                             </div>
-                            <div class="col-md-6">
+                            <div class="pp-adm-field">
                                 <label class="form-label" for="ppIdxDiscord">{{ 'Discord Server Invite Link'|trans }}</label>
                                 <input type="url" class="form-control" id="ppIdxDiscord" name="discord_invite" maxlength="300" value="{{ settings.discord_invite }}" placeholder="https://discord.gg/yourserver">
                                 <div class="form-text">{{ 'Leave empty to hide Discord button.'|trans }}</div>
                             </div>
-                            <div class="col-md-6">
+                            <div class="pp-adm-field">
                                 <label class="form-label" for="ppIdxRepo">{{ 'GitHub Repository (Updates)'|trans }}</label>
                                 <input type="text" class="form-control font-monospace" id="ppIdxRepo" name="github_repo" maxlength="120" value="{{ settings.github_repo }}" placeholder="Hasnain1385/Fossbilling-Payment">
                             </div>
-                            <div class="col-12">
+                            <div class="pp-adm-field-full">
                                 <label class="form-label" for="ppIdxNotice">{{ 'Checkout Payment Notice'|trans }}</label>
                                 <textarea class="form-control" id="ppIdxNotice" name="custom_notice" rows="3" maxlength="1000" placeholder="Please transfer the exact amount and submit your TRX ID below.">{{ settings.custom_notice }}</textarea>
                             </div>
-                            <div class="col-12">
+                            <div class="pp-adm-field-full">
                                 <label class="form-label d-block">{{ 'Require Screenshot Receipt Upload'|trans }}</label>
                                 <div class="d-flex flex-wrap gap-3">
                                     <label class="form-check">
@@ -184,7 +303,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="mt-4 d-flex gap-2 align-items-center">
+                        <div class="mt-4 d-flex flex-wrap gap-2 align-items-center">
                             <button type="submit" class="btn btn-primary" id="ppSaveSettingsBtn" {% if not gateway_installed %}disabled{% endif %}>{{ 'Save Settings'|trans }}</button>
                             <a href="{{ gateway_url }}" class="btn btn-outline-secondary">{{ 'Open Gateway Page'|trans }}</a>
                         </div>
@@ -194,7 +313,7 @@
 
             <!-- TAB 4: GITHUB UPDATES -->
             <div class="tab-pane {{ tab == 'updates' ? 'active show' : '' }}" id="pp-tab-upd" role="tabpanel">
-                <div class="p-4">
+                <div class="card-body">
                     <h4 class="mb-1">{{ 'In-Place GitHub Updates'|trans }}</h4>
                     <p class="text-muted small mb-3">
                         {% if github_repo %}
@@ -467,7 +586,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var badge = document.getElementById('ppTabPendingBadge');
         if (p) {
             p.textContent = String(m.pending_count);
-            p.className = 'fs-3 fw-bold text-break ' + (m.pending_count > 0 ? 'text-warning' : '');
+            p.className = 'pp-adm-stat-val ' + (m.pending_count > 0 ? 'text-warning' : '');
         }
         if (v) v.textContent = m.verified_currency + ' ' + m.verified_total_formatted;
         if (vc) vc.textContent = String(m.verified_count);
@@ -533,7 +652,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!grid) return;
         accMap.clear();
         if (!Array.isArray(list) || list.length === 0) {
-            grid.innerHTML = '<div class="col-12 text-center text-muted py-4">No bank accounts added yet.</div>';
+            grid.innerHTML = '<div class="text-center text-muted py-4" style="grid-column: 1 / -1;">No bank accounts added yet.</div>';
             return;
         }
         var html = '';
@@ -541,27 +660,28 @@ document.addEventListener('DOMContentLoaded', function () {
             accMap.set(Number(a.id), a);
             var qrHtml = '';
             if (a.qr_preview_url) {
-                qrHtml = '<div class="flex-shrink-0"><img src="' + escapeText(safeUrl(a.qr_preview_url)) + '" alt="QR" class="rounded border bg-white p-1 d-block" style="width:72px;height:72px;object-fit:contain;"></div>';
+                qrHtml = '<div class="pp-adm-acc-qr"><img src="' + escapeText(safeUrl(a.qr_preview_url)) + '" alt="QR"></div>';
             }
-            html += '<div class="col-12 col-md-6">' +
-                '<div class="card h-100 ' + (a.is_active ? '' : 'opacity-75') + '">' +
-                '<div class="card-body d-flex flex-column justify-content-between gap-3">' +
-                '<div class="d-flex justify-content-between align-items-start gap-3">' +
-                '<div style="min-width:0;flex:1 1 auto;">' +
-                '<div class="fw-bold text-break mb-1">' + escapeText(a.name) + '</div>' +
-                '<div class="d-flex flex-wrap gap-1 mb-2"><span class="badge bg-secondary-lt">' + escapeText(a.badge || 'Active') + '</span>' +
-                '<span class="badge ' + (a.is_active ? 'bg-success-lt' : 'bg-secondary-lt') + '">' + (a.is_active ? 'Active' : 'Disabled') + '</span></div>' +
-                '<div class="small text-muted text-break">' + escapeText(a.account_title) + '</div>' +
-                '<div class="font-monospace small fw-semibold text-break my-1">' + escapeText(a.account_number) + '</div>' +
-                '<div class="small text-muted text-break">' + escapeText(a.currency) + (a.routing_code ? ' &middot; ' + escapeText(a.routing_code) : '') + '</div>' +
+            html += '<div class="pp-adm-acc-card' + (a.is_active ? '' : ' is-disabled') + '">' +
+                '<div class="pp-adm-acc-top">' +
+                '<div class="pp-adm-acc-info">' +
+                '<div class="fw-bold mb-1">' + escapeText(a.name) + '</div>' +
+                '<div class="d-flex flex-wrap gap-1 mb-2">' +
+                '<span class="badge bg-secondary-lt">' + escapeText(a.badge || 'Active') + '</span>' +
+                '<span class="badge ' + (a.is_active ? 'bg-success-lt' : 'bg-secondary-lt') + '">' + (a.is_active ? 'Active' : 'Disabled') + '</span>' +
+                '</div>' +
+                '<div class="small text-muted">' + escapeText(a.account_title) + '</div>' +
+                '<div class="font-monospace small fw-semibold my-1">' + escapeText(a.account_number) + '</div>' +
+                '<div class="small text-muted">' + escapeText(a.currency) + (a.routing_code ? ' &middot; ' + escapeText(a.routing_code) : '') + '</div>' +
                 '</div>' +
                 qrHtml +
                 '</div>' +
-                '<div class="d-flex flex-wrap gap-1 pt-2 border-top">' +
+                '<div class="pp-adm-acc-actions">' +
                 '<button type="button" class="btn btn-sm btn-outline-primary" data-acc-action="edit" data-id="' + Number(a.id) + '">Edit</button>' +
                 '<button type="button" class="btn btn-sm btn-outline-secondary" data-acc-action="toggle" data-id="' + Number(a.id) + '">' + (a.is_active ? 'Disable' : 'Enable') + '</button>' +
                 '<button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-acc-action="delete" data-id="' + Number(a.id) + '">Delete</button>' +
-                '</div></div></div></div>';
+                '</div>' +
+                '</div>';
         });
         grid.innerHTML = html;
     }

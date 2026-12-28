@@ -2,6 +2,11 @@
 
 All notable changes to **PakPay for FOSSBilling** will be documented in this file.
 
+## [1.0.6] - 2026-12-28
+
+### Fixed
+- Replaced Tabler negative-margin `card-header-tabs` and Bootstrap gutter grids in admin (`mod_pakpay_index.html.twig` and `mod_pakpay_settings.html.twig`) with explicit CSS Grid layouts (`pp-adm-stats`, `pp-adm-accounts`, `pp-adm-form-grid`, `nav-pills`) so backend boxes can never overlap at any screen width.
+
 ## [1.0.5] - 2026-12-28
 
 ### Fixed
