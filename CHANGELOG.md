@@ -4,8 +4,11 @@ All notable changes to **PakPay for FOSSBilling** will be documented in this fil
 
 ## [1.0.9] - 2026-12-28
 
+### Fixed
+- Kept FOSSBilling `invoice.status` as `unpaid` while proofs are awaiting verification (tracking `pending_verification` inside `pakpay_transactions`) so invoices never disappear from FOSSBilling's client **Unpaid** tab or hide the payment button. Automatically restores any existing `pending_verification` invoices back to `unpaid`.
+
 ### Added
-- Added CLI-only cleanup script (`scripts/clean-test-records.php`) to list and delete selected PakPay test records (by `--ids`, `--invoice`, `--trx`, `--status`, or `--all`), remove associated receipt files safely, optionally remove linked FOSSBilling `transaction` rows (`--also-core-tx`), and reset `pending_verification` invoices back to `unpaid`. Dry-run by default unless `--confirm` is passed.
+- Added CLI-only cleanup script (`scripts/clean-test-records.php`) with guided interactive menu mode and non-interactive flags.
 
 ## [1.0.8] - 2026-12-28
 
