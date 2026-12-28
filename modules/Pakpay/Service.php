@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Request;
 
 class Service implements InjectionAwareInterface
 {
-    public const VERSION = '1.0.4';
+    public const VERSION = '1.0.5';
     public const GATEWAY_CODE = 'PakPay';
 
     public const STATUS_PENDING_PAYMENT = 'pending_payment';

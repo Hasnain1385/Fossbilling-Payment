@@ -2,6 +2,13 @@
 
 All notable changes to **PakPay for FOSSBilling** will be documented in this file.
 
+## [1.0.5] - 2026-12-28
+
+### Fixed
+- Rebuilt checkout layout (`CheckoutRenderer.php`) with strict CSS Grid/Flexbox containment (`box-sizing: border-box`, `min-width: 0`, `overflow-wrap: anywhere`, explicit gaps) and Bootstrap 5.3 `var(--bs-*)` tokens so nothing overlaps on desktop or mobile and both light/dark modes render cleanly in Huraga.
+- Replaced Tabler-only `bg-*-lt` classes in client checkout with universal theme-aware subtle badges.
+- Fixed admin header wrapping, summary stat tiles, verifications table wrapping, and bank account cards (`col-12 col-md-6`, `flex-shrink-0` QR thumbnails, `text-break`) to prevent box overlap.
+
 ## [1.0.4] - 2026-12-28
 
 ### Fixed
